@@ -272,3 +272,21 @@ table.t tr.total td{background:var(--maroon)!important;color:var(--gold);font-we
 .switch:checked::after{right:23px}
 #peScope button{font-size:13px;padding:9px 4px}
 .help-btn{color:var(--gold-2);font-weight:800;font-size:20px;text-decoration:none;margin-inline-end:6px}
+/* 5 كروت أرقام قابلة للضغط */
+.kpis{grid-template-columns:repeat(6,1fr)!important}
+.kpis .kpi{grid-column:span 2;cursor:pointer;transition:transform .12s,box-shadow .12s;position:relative}
+.kpis .kpi.k0,.kpis .kpi.k1{grid-column:span 3}
+@media(min-width:640px){.kpis{grid-template-columns:repeat(5,1fr)!important}.kpis .kpi,.kpis .kpi.k0,.kpis .kpi.k1{grid-column:span 1}}
+.kpis .kpi:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(58,10,20,.16)}
+.kpis .kpi:active{transform:scale(.97)}
+.kpis .kpi::after{content:"‹";position:absolute;left:10px;top:8px;color:var(--gold);font-weight:800;font-size:18px}
+.kpis .kpi .more{display:none}
+.kpi.k0{border-top-color:var(--wine)}
+.kpi.k1{border-top-color:#7B4FA0}
+td.go{cursor:pointer;color:var(--wine);font-weight:700;text-decoration:underline dotted;text-underline-offset:4px}
+td.go:hover{background:#fff4d6!important}
+.badge.purple{background:#EEE3F7;color:#6A3D93}
+.badge.stage{font-size:13px;padding:4px 12px}
+.badge.closed{background:#ECE7E2;color:#6B5E57}
+.vcard.st-office{border-right-color:#7B4FA0}
+@media print{.kpis .kpi::after{display:none}}

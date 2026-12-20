@@ -35,12 +35,12 @@ const isAdmin = () => S.me?.role === "admin";
 // كل حساب ليه قالب (سيلز / تيم ليدر / مدير مبيعات / مدير كامل) والمدير يقدر يشغّل أو يقفل أي صلاحية
 const PERMS = [
   { key: "daily", label: "يشوف التقارير اليومية", help: "تقارير الصبح وآخر اليوم بتاعة اللي يشوفهم" },
-  { key: "kpi", label: "يشوف الـ KPI والتقييم", help: "ترتيب وتقييم اللي يشوفهم" },
-  { key: "money", label: "يشوف الفلوس", help: "قيمة الوحدات، العمولات، البونص والخصومات" },
+  { key: "kpi", label: "يشوف التارجت والإنجاز", help: "التارجت والإنجاز الشهري للي يشوفهم" },
+  { key: "money", label: "يشوف الفلوس", help: "قيمة الوحدات وقيمة المبيعات والبونص" },
   { key: "editVisits", label: "يعدّل زيارات غيره", help: "يصلّح بيانات زيارات اللي يشوفهم" },
   { key: "deleteVisits", label: "يمسح زيارات", help: "يمسح زيارات اللي يشوفهم" },
   { key: "fixReports", label: "يصحح التقارير اليومية", help: "حتى تقرير الصبح المقفول" },
-  { key: "rateKpi", label: "يقيّم بنود الـ KPI الإضافية", help: "يدي درجة من 100" },
+  { key: "rateKpi", label: "يقيّم البنود الإضافية", help: "يدي درجة من 100 في البنود اللي المدير ضافها" },
   { key: "export", label: "يطبع ويحمّل Excel", help: "طباعة التقارير وتحميلها" },
 ];
 const SCOPES = { own: "شغله هو بس", team: "فريقه (السيلز اللي تبعه)", all: "كل السيلز" };
@@ -83,33 +83,8 @@ function periodStats(all, month, pick = () => true) {
   const vis = all.filter((v) => pick(v) && inMonth(v.date, month));
   const con = all.filter((v) => pick(v) && v.contracted && inMonth(v.contractDate || v.date, month));
   const sales = con.reduce((s, v) => s + (+v.price || 0), 0);
-  return { visits: vis.length, site: vis.filter((v) => v.siteVisit).length, booked: vis.filter((v) => v.booked).length, contracted: con.length, sales };
+  return { visits: vis.length, office: vis.filter((v) => v.officeMeeting).length, site: vis.filter((v) => v.siteVisit).length, booked: vis.filter((v) => v.booked).length, contracted: con.length, sales };
 }
-// ---------- العمولة ----------
-// عميل شركة: النسبة بتبدأ من الأساس وتزيد كل بيعة (من نفس النوع في نفس الشهر) لحد الحد الأقصى
-// عميل شخصي: نسبة ثابتة. والمدير يقدر يحط نسبة يدوي لأي بيعة.
-function commissionLines(uid, month) {
-  const c = settings().commission;
-  const deals = S.visits
-    .filter((v) => (v.originalSalesId || v.salesId) === uid && v.contracted && inMonth(v.contractDate || v.date, month))
-    .sort((a, b) => (a.contractDate || a.date || "").localeCompare(b.contractDate || b.date || "") || (a.createdAtMs || 0) - (b.createdAtMs || 0));
-  const n = { res: 0, com: 0 };
-  return deals.map((v) => {
-    const t = v.propertyType === "تجاري" ? "com" : "res";
-    const personal = v.leadType === "شخصي";
-    let rate, how;
-    if (!personal) n[t]++;
-    if (v.commissionOverride !== undefined && v.commissionOverride !== null && v.commissionOverride !== "") { rate = +v.commissionOverride; how = "يدوي"; }
-    else if (personal) { rate = +(t === "com" ? c.personalCom : c.personalRes); how = "عميل شخصي"; }
-    else {
-      const base = +(t === "com" ? c.comBase : c.resBase), step = +(t === "com" ? c.comStep : c.resStep), max = +(t === "com" ? c.comMax : c.resMax);
-      rate = Math.min(base + (n[t] - 1) * step, max || Infinity); how = `البيعة رقم ${n[t]}`;
-    }
-    return { v, type: t === "com" ? "تجاري" : "سكني", lead: personal ? "شخصي" : "شركة", rate, how, amount: ((+v.price || 0) * rate) / 1000 };
-  });
-}
-const commissionTotal = (uid, month) => commissionLines(uid, month).reduce((s, l) => s + l.amount, 0);
-const adjFor = (uid, month) => S.adjustments.filter((a) => a.salesId === uid && (month === "all" || a.month === month));
 const digits = (p) => String(p || "").replace(/[^\d]/g, "");
 function waNumber(p) {
   let d = digits(p);
@@ -153,17 +128,18 @@ const DEFAULT_SETTINGS = {
   projects: ["مشروع 1", "مشروع 2"],
   areas: ["التجمع الخامس", "الشيخ زايد", "6 أكتوبر", "العاصمة الإدارية", "المستقبل سيتي"],
   sources: ["فيسبوك", "إنستجرام", "تيك توك", "ترشيح من عميل", "إعلان طرق", "زيارة مباشرة", "أخرى"],
-  lossReasons: ["السعر عالي", "المكان مش مناسب", "نظام السداد", "بيقارن بمشروع تاني", "مستني يستشير العيلة", "المساحات مش مناسبة", "بيتفرج بس / مش جاد", "أخرى"],
-  // العمولة بالألف (‰)
-  commission: { resBase: 4, resStep: 1, resMax: 6, comBase: 6, comStep: 1, comMax: 8, personalRes: 8, personalCom: 10 },
-  // أوزان الـ KPI (المجموع 100)
-  kpiWeights: { visits: 15, contracts: 20, sales: 15, calls: 10, newNumbers: 10, scheduled: 10, commitment: 10, attendance: 10 },
-  // بونص البنود: لو السيلز حقق النسبة دي أو أكتر من البند ياخد المبلغ ده (0 = البند للتقييم بس)
-  kpiBonus: {},
-  // بنود KPI إضافية بيضيفها المدير، وبيقيّم فيها كل سيلز بنفسه من 100 كل شهر
+  lossReasons: ["الميزانية مش مناسبة", "السعر عالي", "المكان مش مناسب", "نظام السداد", "بيقارن بمشروع تاني", "مستني يستشير العيلة", "المساحات مش مناسبة", "بيتفرج بس / مش جاد", "أخرى"],
+  // التارجت الشهري: المطلوب، ولو وصل لرقم معين ياخد بونص
+  kpiTargets: {
+    visits: { target: 10, bonusAt: 0, bonus: 0 },
+    contracts: { target: 2, bonusAt: 0, bonus: 0 },
+    calls: { target: 2000, bonusAt: 0, bonus: 0 },
+    newNumbers: { target: 150, bonusAt: 0, bonus: 0 },
+    scheduled: { target: 30, bonusAt: 40, bonus: 0 },
+    ads: { target: 200, bonusAt: 400, bonus: 0 },
+  },
+  // بنود إضافية بيقيّم فيها المدير كل سيلز من 100
   kpiCustom: [],
-  // بونص على التقييم الكلي
-  kpiScoreBonus: { threshold: 85, amount: 0 },
   workStart: "10:00",
   weekend: [5],          // الجمعة
   lastBackupAt: "",
@@ -177,16 +153,15 @@ const DEFAULT_SETTINGS = {
 const settings = () => ({
   ...DEFAULT_SETTINGS, ...(S.settings || {}),
   templates: { ...DEFAULT_SETTINGS.templates, ...(S.settings?.templates || {}) },
-  commission: { ...DEFAULT_SETTINGS.commission, ...(S.settings?.commission || {}) },
-  kpiWeights: { ...DEFAULT_SETTINGS.kpiWeights, ...(S.settings?.kpiWeights || {}) },
-  kpiBonus: { ...(S.settings?.kpiBonus || {}) },
+  kpiTargets: Object.fromEntries(Object.entries(DEFAULT_SETTINGS.kpiTargets).map(([k, v]) => [k, { ...v, ...(S.settings?.kpiTargets?.[k] || {}) }])),
   kpiCustom: S.settings?.kpiCustom || [],
-  kpiScoreBonus: { ...DEFAULT_SETTINGS.kpiScoreBonus, ...(S.settings?.kpiScoreBonus || {}) },
 });
 
 // حالة الزيارة
-const stageOf = (v) => (v.contracted ? "contracted" : v.booked ? "booked" : v.siteVisit ? "site" : "visit");
-const STAGE_LABEL = { contracted: "تعاقد", booked: "حجز", site: "نزل الموقع", visit: "زيارة" };
+// العميل بيظهر بآخر مرحلة وصلها: زيارة ← مقابلة في الشركة ← نزل الموقع ← حجز ← تعاقد
+const stageOf = (v) => (v.contracted ? "contracted" : v.booked ? "booked" : v.siteVisit ? "site" : v.officeMeeting ? "office" : "visit");
+const STAGE_LABEL = { contracted: "تعاقد", booked: "حجز", site: "نزل الموقع", office: "مقابلة في الشركة", visit: "زيارة" };
+const STAGE_CLASS = { contracted: "green", booked: "amber", site: "blue", office: "purple", visit: "" };
 const userName = (id) => S.users.find((u) => u.id === id)?.name || (id === S.user?.uid ? S.me?.name : "") || "";
 
 // ============================ الدخول ===============================
@@ -266,7 +241,6 @@ function startListeners() {
   listen("visits", scoped("visits"), sortV);
   listen("daily", can("daily") ? scoped("daily") : [own("daily")]);
   listen("ratings", can("kpi") ? scoped("kpiRatings") : [own("kpiRatings")]);
-  listen("adjustments", can("money") ? scoped("adjustments") : [own("adjustments")]);
   const byName = (a, b) => ({ admin: 0, manager: 1, leader: 2, sales: 3 }[a.role] ?? 3) - ({ admin: 0, manager: 1, leader: 2, sales: 3 }[b.role] ?? 3) || (a.name || "").localeCompare(b.name || "", "ar");
   if (sc === "all") listen("users", [collection(db, "users")], byName);
   // حسابات قديمة من غير صلاحيات مكتوبة: المدير الكامل بيكتبلها صلاحيات القالب بتاعها مرة واحدة
@@ -291,14 +265,14 @@ const NAV_SALES = [
   { h: "#visits", t: "زياراتي", i: ICON.list },
   { h: "#new", fab: true, i: ICON.plus },
   { h: "#daily", t: "تقريري", i: ICON.bell },
-  { h: "#account", t: "حسابي", i: ICON.chart },
+  { h: "#account", t: "إنجازي", i: ICON.chart },
 ];
 const NAV_LEADER = [
   { h: "#admin", t: "التقارير", i: ICON.chart },
   { h: "#all", t: "الزيارات", i: ICON.list },
   { h: "#new", fab: true, i: ICON.plus },
   { h: "#daily", t: "اليومي", i: ICON.bell },
-  { h: "#account", t: "حسابي", i: ICON.home },
+  { h: "#account", t: "إنجازي", i: ICON.home },
 ];
 const NAV_ADMIN = [
   { h: "#admin", t: "التقارير", i: ICON.chart },
@@ -316,6 +290,16 @@ function renderNav(route) {
 }
 window.addEventListener("hashchange", () => { closeModal(); render(); });
 $("#view").addEventListener("input", () => { $("#view").dataset.dirty = "1"; });
+// الضغط على أي رقم (كارت أو خانة في الجدول) بيفتح العملاء دول على طول
+$("#view").addEventListener("click", (e) => {
+  const el = e.target.closest("[data-go]"); if (!el) return;
+  const F = S.filters;
+  F.status = el.dataset.go; F.q = "";
+  if (el.dataset.month) F.month = el.dataset.month;
+  F.sales = seesTeam() ? el.dataset.sales || "all" : "all";
+  const target = seesTeam() ? "#all" : "#visits";
+  if (location.hash === target) render(); else location.hash = target;
+});
 $("#view").addEventListener("click", (e) => { if (e.target.closest("form .chip, form .seg button, #srcChips, #wkChips")) $("#view").dataset.dirty = "1"; });
 
 // إعادة رسم بدون ما نبوّظ فورم مفتوح
@@ -342,7 +326,7 @@ function render() {
   const fn = pages[route] || (seesTeam() ? pageAdmin : pageHome);
   const adminOnly = ["#team", "#settings"], teamOnly = ["#admin", "#all"];
   const blocked = (!isAdmin() && adminOnly.includes(route)) || (!seesTeam() && teamOnly.includes(route))
-    || (route === "#kpi" && !(seesTeam() && can("kpi"))) || (route === "#statement" && !(seesTeam() && can("money")));
+    || (route === "#kpi" && !(seesTeam() && can("kpi"))) || (route === "#statement" && !(seesTeam() && can("kpi")));
   if (blocked) { location.hash = seesTeam() ? "#admin" : "#home"; return; }
   fn(v);
 }
@@ -362,46 +346,45 @@ function monthSelect(id, value, withAll = false) {
 function stats(list) {
   return {
     visits: list.length,
+    office: list.filter((v) => v.officeMeeting).length,
     site: list.filter((v) => v.siteVisit).length,
     booked: list.filter((v) => v.booked).length,
     contracted: list.filter((v) => v.contracted).length,
   };
 }
-function kpis(s) {
+// كروت الأرقام: كل كارت بيتداس عليه ويفتح العملاء بتوعه (ctx: الشهر والسيلز)
+function kpis(s, ctx = {}) {
+  const go = (st) => `data-go="${st}" data-month="${esc(ctx.month || "")}" data-sales="${esc(ctx.sales || "")}"`;
   return `<div class="kpis">
-    <div class="kpi"><div class="n">${s.visits}</div><div class="l">الزيارات</div></div>
-    <div class="kpi k2"><div class="n">${s.site}</div><div class="l">نزلوا الموقع</div><div class="p">${pct(s.site, s.visits)}%</div></div>
-    <div class="kpi k3"><div class="n">${s.booked}</div><div class="l">حجز</div><div class="p">${pct(s.booked, s.visits)}%</div></div>
-    <div class="kpi k4"><div class="n">${s.contracted}</div><div class="l">تعاقد</div><div class="p">${pct(s.contracted, s.visits)}%</div></div>
-  </div>${s.sales !== undefined && seesMoney() ? `<div class="money-row">
-    <div class="kpi money"><div class="l">قيمة التعاقدات</div><div class="n">${money(s.sales)}</div></div>
-    ${s.commission !== undefined ? `<div class="kpi money"><div class="l">العمولة</div><div class="n">${money(s.commission)}</div></div>` : ""}
+    <div class="kpi k0" ${go("all")}><div class="n">${s.visits}</div><div class="l">الزيارات</div><div class="more">اعرض ‹</div></div>
+    <div class="kpi k1" ${go("office")}><div class="n">${s.office || 0}</div><div class="l">مقابلة في الشركة</div><div class="p">${pct(s.office || 0, s.visits)}%</div></div>
+    <div class="kpi k2" ${go("site")}><div class="n">${s.site}</div><div class="l">نزلوا الموقع</div><div class="p">${pct(s.site, s.visits)}%</div></div>
+    <div class="kpi k3" ${go("booked")}><div class="n">${s.booked}</div><div class="l">حجز</div><div class="p">${pct(s.booked, s.visits)}%</div></div>
+    <div class="kpi k4" ${go("contracted")}><div class="n">${s.contracted}</div><div class="l">تعاقد</div><div class="p">${pct(s.contracted, s.visits)}%</div></div>
+  </div>${s.sales !== undefined && (s.own || seesMoney()) ? `<div class="money-row">
+    <div class="kpi money"><div class="l">قيمة المبيعات (من التعاقدات)</div><div class="n">${money(s.sales)}</div></div>
+    ${s.bonus ? `<div class="kpi money"><div class="l">🎁 البونص المستحق</div><div class="n">${money(s.bonus)}</div></div>` : ""}
   </div>` : ""}`;
 }
-// شريط التارجت
-function targetBars(u, s) {
-  const items = [
-    ["الزيارات", s.visits, +u.targetVisits || 0, (x) => x],
-    ["التعاقدات", s.contracted, +u.targetContracts || 0, (x) => x],
-    ["قيمة المبيعات", s.sales, +u.targetSales || 0, money],
-  ].filter((x) => x[2] > 0);
+// شرايط التارجت (مختصرة للرئيسية)
+function targetBars(k) {
+  const items = k.items.filter((i) => i.active && !i.custom);
   if (!items.length) return "";
-  return items.map(([l, got, tgt, f]) => {
-    const p = Math.min(100, pct(got, tgt));
-    return `<div class="tbar"><div class="tbar-top"><b>${l}</b><span>${f(got)} من ${f(tgt)} <b class="${p >= 100 ? "ok" : ""}">${pct(got, tgt)}%</b></span></div>
-      <div class="tbar-track"><div class="tbar-fill ${p >= 100 ? "done" : p >= 60 ? "mid" : ""}" style="width:${p}%"></div></div></div>`;
-  }).join("");
+  return items.map((i) => `<div class="tbar"><div class="tbar-top"><b>${i.label}${i.hit ? " ✅" : ""}</b><span>${i.got} من ${i.tgt} <b class="${i.hit ? "ok" : ""}">${i.p}%</b></span></div>
+      <div class="tbar-track"><div class="tbar-fill ${i.hit ? "done" : i.p >= 60 ? "mid" : ""}" style="width:${Math.min(100, i.p)}%"></div></div></div>`).join("");
 }
-const isDue = (v) => v.followUp && v.followUp <= today() && !v.contracted && !v.followDone;
+// العميل اللي اتقفل («مش هيتابع») مابيظهرش في المتابعات ولا المتأخرات
+const isDue = (v) => v.followUp && v.followUp <= today() && !v.contracted && !v.followDone && !v.noFollow;
 function visitCard(v, opts = {}) {
   const st = stageOf(v);
   const b = [];
-  if (v.siteVisit) b.push('<span class="badge blue">نزل الموقع</span>');
-  if (v.booked) b.push('<span class="badge amber">حجز</span>');
-  if (v.contracted) b.push(`<span class="badge green">تعاقد${v.contractDate ? " " + fmtDate(v.contractDate) : ""}</span>`);
+  b.push(`<span class="badge stage ${STAGE_CLASS[st]}">${STAGE_LABEL[st]}${st === "contracted" && v.contractDate ? " " + fmtDate(v.contractDate) : ""}</span>`);
+  const path = [v.officeMeeting && "مقابلة", v.siteVisit && "موقع", v.booked && st !== "booked" && "حجز"].filter(Boolean);
+  if (path.length && st !== "office") b.push(`<span class="badge">${path.join(" ← ")}</span>`);
   if ((v.booked || v.contracted) && +v.price && seesMoney()) b.push(`<span class="badge green">${money(v.price)}${v.unit ? " • " + esc(v.unit) : ""}</span>`);
   if (!v.booked && v.lostReason) b.push(`<span class="badge">ماحجزش: ${esc(v.lostReason)}</span>`);
-  if (isDue(v)) b.push(`<span class="badge red">متابعة ${v.followUp < today() ? "متأخرة" : "النهارده"}</span>`);
+  if (v.noFollow && !v.contracted) b.push(`<span class="badge closed">🔒 مش هيتابع${v.lostReason ? "" : ""}</span>`);
+  else if (isDue(v)) b.push(`<span class="badge red">متابعة ${v.followUp < today() ? "متأخرة" : "النهارده"}</span>`);
   else if (v.followUp && !v.contracted && !v.followDone) b.push(`<span class="badge">متابعة ${fmtDate(v.followUp)}</span>`);
   if (seesTeam() || opts.showSales) b.push(`<span class="badge wine">${esc(v.salesName || userName(v.salesId))}</span>`);
   if (v.originalSalesId && v.originalSalesId !== v.salesId) b.push(`<span class="badge">جابه: ${esc(v.originalSalesName || userName(v.originalSalesId))}</span>`);
@@ -444,23 +427,24 @@ async function followDone(id) {
 function pageHome(v) {
   const m = thisMonth();
   const s = periodStats(S.visits, m, (x) => (x.originalSalesId || x.salesId) === S.user.uid);
-  s.commission = commissionTotal(S.user.uid, m);
+  const myK = kpiFor(S.me, m);
+  s.bonus = myK.kpiBonus; s.own = true;
   const due = S.visits.filter(isDue).sort((a, b) => a.followUp.localeCompare(b.followUp));
   const recent = S.visits.slice(0, 5);
-  const bars = targetBars(S.me, s);
+  const bars = targetBars(myK);
   v.innerHTML = `
     <div class="card hero">
       <div class="hello">أهلاً ${esc(S.me.name)} 👋</div>
       <div class="sub">ده ملخص شغلك في ${monthLabel(m)}</div>
     </div>
     ${dailyPrompt()}
-    ${bars ? `<div class="card"><h3>🎯 التارجت بتاعك الشهر ده</h3>${bars}</div>` : ""}
-    ${kpis(s)}
+    ${bars ? `<div class="card"><h3>🎯 التارجت بتاعك الشهر ده <span class="badge ${myK.hits === myK.total ? "green" : ""}" style="margin-inline-start:auto">حققت ${myK.hits} من ${myK.total}</span></h3>${bars}</div>` : ""}
+    ${kpis(s, { month: m })}
     <button class="btn gold block" style="margin-bottom:12px;padding:15px;font-size:17px" onclick="location.hash='#new'">${ICON.plus} سجّل زيارة جديدة</button>
     <div class="quick no-print">
       <button onclick="location.hash='#followups'">${ICON.bell}<span>المتابعات</span></button>
       <button onclick="location.hash='#messages'">${ICON.msg}<span>رسايل العملاء</span></button>
-      <button onclick="location.hash='#account'">${ICON.chart}<span>العمولة والـ KPI</span></button>
+      <button onclick="location.hash='#account'">${ICON.chart}<span>إنجازي والتارجت</span></button>
     </div>
     <div class="card"><h3>${ICON.bell.replace("<svg", '<svg width="20" height="20" style="fill:var(--wine)"')} متابعات مستنياك (${due.length})</h3>
       <div class="list">${due.slice(0, 5).map((x) => visitCard(x, { followBtn: true })).join("") || emptyBox("مفيش متابعات النهارده 👌")}</div>
@@ -482,7 +466,7 @@ function dailyPrompt() {
 function pageFollowups(v) {
   const pool = isLeader() ? S.visits.filter((x) => x.salesId === S.user.uid) : S.visits;
   const due = pool.filter(isDue).sort((a, b) => a.followUp.localeCompare(b.followUp));
-  const upcoming = pool.filter((x) => x.followUp && x.followUp > today() && !x.contracted && !x.followDone).sort((a, b) => a.followUp.localeCompare(b.followUp));
+  const upcoming = pool.filter((x) => x.followUp && x.followUp > today() && !x.contracted && !x.followDone && !x.noFollow).sort((a, b) => a.followUp.localeCompare(b.followUp));
   v.innerHTML = `<div class="page-title"><h2>المتابعات</h2></div>
     <div class="card"><h3>النهارده والمتأخرة (${due.length})</h3><div class="list">${due.map((x) => visitCard(x, { followBtn: true })).join("") || emptyBox("مفيش متابعات متأخرة 👌")}</div></div>
     <div class="card"><h3>الجاية (${upcoming.length})</h3><div class="list">${upcoming.map((x) => visitCard(x)).join("") || emptyBox("مفيش متابعات جاية")}</div></div>`;
@@ -495,12 +479,12 @@ function pageVisits(v) {
   const admin = seesTeam();
   const sales = S.users.filter((u) => u.role !== "admin" || S.visits.some((x) => x.salesId === u.id));
   const dupPhones = admin ? duplicatePhones() : new Set();
-  let list = S.visits.filter((x) => F.month === "all" || x.date?.startsWith(F.month));
+  let list = S.visits.filter((x) => inMonth(F.status === "contracted" ? x.contractDate || x.date : x.date, F.month));
   if (admin && F.sales !== "all") list = list.filter((x) => x.salesId === F.sales || x.originalSalesId === F.sales);
-  if (F.status !== "all") list = list.filter((x) => (F.status === "site" ? x.siteVisit : F.status === "booked" ? x.booked : F.status === "contracted" ? x.contracted : F.status === "due" ? isDue(x) : true));
+  if (F.status !== "all") list = list.filter((x) => (F.status === "office" ? x.officeMeeting : F.status === "site" ? x.siteVisit : F.status === "booked" ? x.booked : F.status === "contracted" ? x.contracted : F.status === "due" ? isDue(x) : F.status === "closed" ? x.noFollow && !x.contracted : true));
   const q = F.q.trim().toLowerCase();
   if (q) list = list.filter((x) => [x.clientName, x.phone, x.project, x.area, x.notes].join(" ").toLowerCase().includes(q));
-  const chips = [["all", "الكل"], ["site", "نزل الموقع"], ["booked", "حجز"], ["contracted", "تعاقد"], ["due", "متابعة"]];
+  const chips = [["all", "الكل"], ["office", "مقابلة شركة"], ["site", "نزل الموقع"], ["booked", "حجز"], ["contracted", "تعاقد"], ["due", "متابعة"], ["closed", "مقفولين"]];
   const salesLabel = admin && F.sales !== "all" ? (S.users.find((u) => u.id === F.sales)?.name || "") : (admin ? "كل السيلز" : S.me.name);
   const statusLabel = chips.find((c) => c[0] === F.status)?.[1];
   v.innerHTML = `
@@ -516,7 +500,7 @@ function pageVisits(v) {
       <input class="input" id="fQ" placeholder="🔍 دور بالاسم أو التليفون أو المشروع" value="${esc(F.q)}">
     </div>
     <div class="chips" style="margin-bottom:12px">${chips.map(([k, t]) => `<button class="chip ${F.status === k ? "on" : ""}" data-st="${k}">${t}</button>`).join("")}</div>
-    ${kpis(stats(list))}
+    ${kpis(stats(list), { month: F.month, sales: admin ? F.sales : "" })}
     <div class="list" id="vlist">${list.map((x) => visitCard(x, { dup: dupPhones.has(digits(x.phone)) })).join("") || emptyBox("مفيش زيارات بالاختيارات دي")}</div>
     </div>`;
   $("#fMonth").onchange = (e) => { F.month = e.target.value; render(); };
@@ -532,12 +516,12 @@ function printTable(list, admin) {
   const tot = stats(list);
   return `<table class="t pt">
     <thead><tr><th>#</th><th>التاريخ</th><th>العميل</th><th>التليفون</th><th>المشروع</th><th>المنطقة</th><th>المصدر</th>
-      <th>نزل الموقع</th><th>حجز</th><th>تعاقد</th><th>القيمة</th><th>المتابعة</th>${admin ? "<th>السيلز</th>" : ""}<th>ملاحظات / سبب عدم الحجز</th></tr></thead>
+      <th>مقابلة شركة</th><th>نزل الموقع</th><th>حجز</th><th>تعاقد</th><th>القيمة</th><th>المتابعة</th>${admin ? "<th>السيلز</th>" : ""}<th>ملاحظات / سبب عدم الحجز</th></tr></thead>
     <tbody>${list.map((v, i) => `<tr><td>${i + 1}</td><td>${fmtDate(v.date)}</td><td>${esc(v.clientName)}</td><td dir="ltr">${esc(v.phone)}</td>
-      <td>${esc(v.project)}</td><td>${esc(v.area)}</td><td>${esc(v.source)}</td><td>${yn(v.siteVisit)}</td><td>${yn(v.booked)}</td><td>${yn(v.contracted)}</td>
+      <td>${esc(v.project)}</td><td>${esc(v.area)}</td><td>${esc(v.source)}</td><td>${yn(v.officeMeeting)}</td><td>${yn(v.siteVisit)}</td><td>${yn(v.booked)}</td><td>${yn(v.contracted)}</td>
       <td>${+v.price && seesMoney() ? money(v.price) : ""}</td><td>${fmtDate(v.followUp)}</td>${admin ? `<td>${esc(v.salesName)}</td>` : ""}
       <td class="wrap">${esc([!v.booked && v.lostReason ? "ماحجزش: " + v.lostReason : "", v.notes].filter(Boolean).join(" • "))}</td></tr>`).join("")}
-      <tr class="total"><td colspan="7">الإجمالي: ${tot.visits} زيارة</td><td>${tot.site}</td><td>${tot.booked}</td><td>${tot.contracted}</td><td colspan="${admin ? 4 : 3}"></td></tr>
+      <tr class="total"><td colspan="7">الإجمالي: ${tot.visits} زيارة</td><td>${tot.office}</td><td>${tot.site}</td><td>${tot.booked}</td><td>${tot.contracted}</td><td colspan="${admin ? 4 : 3}"></td></tr>
     </tbody></table>`;
 }
 
@@ -554,7 +538,7 @@ function pageForm(id) {
   if (id && !ex) { v.innerHTML = emptyBox("الزيارة دي مش موجودة"); return; }
   const readOnly = ex && !isAdmin() && ex.salesId !== S.user.uid && !can("editVisits");
   const st = settings();
-  const d = ex || { date: today(), siteVisit: false, booked: false, contracted: false, source: "" };
+  const d = ex || { date: today(), officeMeeting: false, siteVisit: false, booked: false, contracted: false, source: "" };
   const admin = isAdmin();
   const salesOpts = S.users.filter((u) => u.active);
   const seg = (key, val) => `<div class="seg" data-seg="${key}"><button type="button" class="yes ${val ? "on" : ""}" data-v="1">نعم</button><button type="button" class="no ${!val ? "on" : ""}" data-v="0">لا</button></div>`;
@@ -568,25 +552,25 @@ function pageForm(id) {
         <div class="field"><label>رقم التليفون <span class="req">*</span></label><input class="input ltr" id="phone" inputmode="tel" value="${esc(d.phone || "")}" required placeholder="01xxxxxxxxx"></div>
         <div class="field"><label>المشروع</label><input class="input" id="project" list="dlP" value="${esc(d.project || "")}"><datalist id="dlP">${st.projects.map((p) => `<option value="${esc(p)}">`).join("")}</datalist></div>
         <div class="field"><label>المنطقة</label><input class="input" id="area" list="dlA" value="${esc(d.area || "")}"><datalist id="dlA">${st.areas.map((p) => `<option value="${esc(p)}">`).join("")}</datalist></div>
-        <div class="field"><label>ميعاد المتابعة</label><input type="date" class="input" id="followUp" value="${esc(d.followUp || "")}"></div>
+        <div class="field"><label>هتتابعه تاني؟</label>${seg("follow", !d.noFollow)}
+          <div id="boxFollow" style="margin-top:8px"><input type="date" class="input" id="followUp" value="${esc(d.followUp || "")}" aria-label="ميعاد المتابعة"><span class="muted small">ميعاد المتابعة (اختياري)</span></div>
+          <p id="boxNoFollow" class="muted small" style="margin:6px 0 0">🔒 العميل هيتقفل: زيارته محسوبة، بس مش هيظهر في المتابعات. اختار السبب تحت.</p></div>
       </div>
       <div class="field"><label>مصدر العميل</label><div class="chips" id="srcChips">${st.sources.map((s) => `<button type="button" class="chip ${d.source === s ? "on" : ""}" data-src="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>
       <div class="grid2">
+        <div class="field"><label>مقابلة في الشركة؟</label>${seg("officeMeeting", d.officeMeeting)}</div>
         <div class="field"><label>نزل الموقع؟</label>${seg("siteVisit", d.siteVisit)}</div>
         <div class="field"><label>حجز؟</label>${seg("booked", d.booked)}</div>
         <div class="field"><label>تعاقد؟</label>${seg("contracted", d.contracted)}</div>
       </div>
       <div id="boxLost" class="sub-box">
-        <div class="field" style="margin:0"><label>ليه ماحجزش؟</label><div class="chips" id="lostChips">${st.lossReasons.map((s) => `<button type="button" class="chip ${d.lostReason === s ? "on" : ""}" data-lost="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>
+        <div class="field" style="margin:0"><label id="lostLbl">ليه ماحجزش؟</label><div class="chips" id="lostChips">${st.lossReasons.map((s) => `<button type="button" class="chip ${d.lostReason === s ? "on" : ""}" data-lost="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>
       </div>
       <div id="boxDeal" class="sub-box">
         <div class="grid2">
           <div class="field"><label>الوحدة</label><input class="input" id="unit" value="${esc(d.unit || "")}" placeholder="مثلاً: شقة 3 غرف - B12"></div>
           <div class="field"><label>قيمة الوحدة (ج.م)</label><input class="input ltr" id="price" type="number" min="0" inputmode="numeric" value="${esc(d.price || "")}" placeholder="0"></div>
           <div class="field" id="boxCDate"><label>تاريخ التعاقد</label><input type="date" class="input" id="contractDate" value="${esc(d.contractDate || "")}"></div>
-          <div class="field"><label>نوع الوحدة</label><div class="chips">${["سكني", "تجاري"].map((t) => `<button type="button" class="chip ${(d.propertyType || "سكني") === t ? "on" : ""}" data-ptype="${t}">${t}</button>`).join("")}</div></div>
-          <div class="field"><label>العميل ده</label><div class="chips">${[["شركة", "عميل الشركة"], ["شخصي", "عميل شخصي (جبته بنفسي)"]].map(([k, t]) => `<button type="button" class="chip ${(d.leadType || "شركة") === k ? "on" : ""}" data-ltype="${k}">${t}</button>`).join("")}</div></div>
-          ${admin ? `<div class="field"><label>نسبة عمولة يدوي ‰ (اختياري)</label><input class="input ltr" id="ovrF" type="number" min="0" step="0.5" value="${esc(d.commissionOverride ?? "")}" placeholder="سيبها فاضية للحساب الأوتوماتيك"></div>` : ""}
         </div>
       </div>
       <div class="field"><label>ملاحظات</label><textarea class="input" id="notes" placeholder="العميل عايز إيه؟ الخطوة الجاية؟">${esc(d.notes || "")}</textarea></div>
@@ -594,11 +578,13 @@ function pageForm(id) {
       ${readOnly ? '<p class="badge" style="display:block;text-align:center;padding:10px">👁️ عرض بس — مش مسموح لك تعدّل زيارات غيرك</p>' : `<button class="btn gold block" type="submit" id="saveBtn" style="padding:15px;font-size:17px">${ex ? "حفظ التعديل" : "حفظ الزيارة"}</button>`}
       ${ex && (admin || can("deleteVisits")) ? `<button class="btn red block" type="button" id="delBtn" style="margin-top:10px">مسح الزيارة</button>` : ""}
     </form>`;
-  const vals = { siteVisit: !!d.siteVisit, booked: !!d.booked, contracted: !!d.contracted, source: d.source || "", lostReason: d.lostReason || "", propertyType: d.propertyType || "سكني", leadType: d.leadType || "شركة" };
-  v.querySelectorAll("[data-ptype]").forEach((b) => b.onclick = () => { vals.propertyType = b.dataset.ptype; v.querySelectorAll("[data-ptype]").forEach((x) => x.classList.toggle("on", x === b)); });
-  v.querySelectorAll("[data-ltype]").forEach((b) => b.onclick = () => { vals.leadType = b.dataset.ltype; v.querySelectorAll("[data-ltype]").forEach((x) => x.classList.toggle("on", x === b)); });
+  const vals = { follow: !d.noFollow, officeMeeting: !!d.officeMeeting, siteVisit: !!d.siteVisit, booked: !!d.booked, contracted: !!d.contracted, source: d.source || "", lostReason: d.lostReason || "", propertyType: d.propertyType || "سكني", leadType: d.leadType || "شركة" };
+
   const syncBoxes = () => {
-    $("#boxLost").classList.toggle("hidden", vals.booked || vals.contracted);
+    $("#boxFollow").classList.toggle("hidden", !vals.follow || vals.contracted);
+    $("#boxNoFollow").classList.toggle("hidden", vals.follow || vals.contracted);
+    $("#lostLbl").textContent = vals.follow ? "ليه ماحجزش؟" : "ليه مش هتتابعه؟";
+    $("#boxLost").classList.toggle("hidden", (vals.booked || vals.contracted) && vals.follow);
     $("#boxDeal").classList.toggle("hidden", !(vals.booked || vals.contracted));
     $("#boxCDate").classList.toggle("hidden", !vals.contracted);
     if (vals.contracted && !$("#contractDate").value) $("#contractDate").value = today();
@@ -633,15 +619,14 @@ function pageForm(id) {
     const data = {
       date: $("#date").value, clientName: $("#clientName").value.trim(), phone,
       project: $("#project").value.trim(), area: $("#area").value.trim(), source: vals.source,
-      siteVisit: vals.siteVisit, booked: vals.booked, contracted: vals.contracted,
-      followUp: $("#followUp").value, notes: $("#notes").value.trim(), updatedAt: serverTimestamp(),
-      lostReason: vals.booked || vals.contracted ? "" : vals.lostReason,
+      officeMeeting: vals.officeMeeting, siteVisit: vals.siteVisit, booked: vals.booked, contracted: vals.contracted,
+      followUp: vals.follow ? $("#followUp").value : "", notes: $("#notes").value.trim(), updatedAt: serverTimestamp(),
+      lostReason: (vals.booked || vals.contracted) && vals.follow ? "" : vals.lostReason,
+      noFollow: !vals.follow && !vals.contracted,
       unit: vals.booked || vals.contracted ? $("#unit").value.trim() : "",
       price: vals.booked || vals.contracted ? Math.max(0, +$("#price").value || 0) : 0,
       contractDate: vals.contracted ? ($("#contractDate").value || today()) : "",
-      propertyType: vals.propertyType, leadType: vals.leadType,
     };
-    if (admin) { const o = $("#ovrF")?.value.trim(); data.commissionOverride = o === "" || o === undefined ? null : +o; }
     if (ex && ex.followUp !== data.followUp) data.followDone = false;
     const btn = $("#saveBtn"); btn.disabled = true;
     try {
@@ -673,10 +658,10 @@ function clientsForMessages() {
     const p = digits(v.phone); if (!p) return;
     const c = by[p] ||= { phone: v.phone, p, name: v.clientName, project: v.project, area: v.area, salesId: v.salesId, salesName: v.salesName, stage: "visit", lastMsgAt: "", ids: [], date: v.date };
     c.ids.push(v.id);
-    const rank = { visit: 0, site: 1, booked: 2, contracted: 3 };
+    const rank = { visit: 0, office: 1, site: 2, booked: 3, contracted: 4 };
     const st = stageOf(v);
     if (rank[st] >= rank[c.stage]) { c.stage = st; c.project = v.project || c.project; }
-    if ((v.date || "") > (c.date || "")) { c.date = v.date; c.name = v.clientName; c.salesId = v.salesId; c.salesName = v.salesName; }
+    if ((v.date || "") >= (c.date || "")) { c.date = v.date; c.name = v.clientName; c.salesId = v.salesId; c.salesName = v.salesName; c.noFollow = !!v.noFollow && !v.contracted; }
     if ((v.lastMsgAt || "") > c.lastMsgAt) c.lastMsgAt = v.lastMsgAt;
   });
   return Object.values(by);
@@ -689,10 +674,10 @@ function fillTpl(tpl, c) {
 function pageMessages(v) {
   const F = S.filters; const st = settings();
   const all = clientsForMessages();
-  const needs = (c) => !c.lastMsgAt || daysBetween(c.lastMsgAt, today()) >= (+st.remindDays || 30);
+  const needs = (c) => !c.noFollow && (!c.lastMsgAt || daysBetween(c.lastMsgAt, today()) >= (+st.remindDays || 30));
   const tabs = [
     ["due", "محتاجين تواصل", all.filter(needs)],
-    ["visited", "نزلوا زيارة", all.filter((c) => c.stage === "visit" || c.stage === "site")],
+    ["visited", "زيارة / مقابلة / نزلوا الموقع", all.filter((c) => ["visit", "office", "site"].includes(c.stage))],
     ["booked", "حجزوا", all.filter((c) => c.stage === "booked")],
     ["contracted", "تعاقدوا", all.filter((c) => c.stage === "contracted")],
   ];
@@ -704,7 +689,7 @@ function pageMessages(v) {
     ${cur[0] === "due" ? `<p class="muted small" style="margin:0 2px 12px">العملاء اللي مابعتلهمش رسالة من ${st.remindDays} يوم أو أكتر.</p>` : `<div class="card"><h3>الرسالة الجاهزة</h3><div class="tpl-preview">${esc(st.templates[cur[0]])}</div><p class="muted small" style="margin:8px 0 0">الأبلكيشن بيحط اسم العميل والمشروع واسمك مكان الكلام اللي بين { } لوحده.</p></div>`}
     <div class="list">${list.map((c) => `
       <div class="vcard st-${c.stage}">
-        <div class="top-line"><div class="name">${esc(c.name)}</div><span class="badge ${c.stage === "contracted" ? "green" : c.stage === "booked" ? "amber" : "blue"}">${STAGE_LABEL[c.stage]}</span></div>
+        <div class="top-line"><div class="name">${esc(c.name)}</div><span class="badge ${STAGE_CLASS[c.stage] || ""}">${STAGE_LABEL[c.stage]}</span></div>
         <div class="meta">${esc(c.project || "—")} • ${esc(c.phone)}${seesTeam() ? " • " + esc(c.salesName || "") : ""}</div>
         <div class="msg-state ${c.lastMsgAt ? "muted" : ""}" style="margin-top:4px;color:${c.lastMsgAt ? "" : "var(--red)"}">${c.lastMsgAt ? `آخر رسالة: ${fmtDate(c.lastMsgAt)} (من ${daysBetween(c.lastMsgAt, today())} يوم)` : "لسه مابعتلوش رسالة"}</div>
         <div class="acts"><button class="btn sm green" data-wa="${c.p}">${ICON.wa}ابعت رسالة واتساب</button></div>
@@ -729,20 +714,14 @@ function pageAdmin(v) {
   const people = S.users.filter((u) => u.role !== "admin" || S.visits.some((x) => x.originalSalesId === u.id));
   const rows = people.map((u) => {
     const due = S.visits.filter((x) => x.salesId === u.id && isDue(x)).length;
-    return { u, ...periodStats(S.visits, F.month, (x) => (x.originalSalesId || x.salesId) === u.id), due, comm: commissionTotal(u.id, F.month) };
+    const k = F.month === "all" ? null : kpiFor(u, F.month);
+    return { u, ...periodStats(S.visits, F.month, (x) => (x.originalSalesId || x.salesId) === u.id), due, k, bonus: k ? k.kpiBonus : 0 };
   });
   const tot = periodStats(S.visits, F.month); tot.due = S.visits.filter(isDue).length;
   const best = Math.max(0, ...rows.map((r) => r.contracted));
   const comm = seesMoney();
-  tot.commission = rows.reduce((a, r) => a + r.comm, 0);
-  const tgtCell = (r) => {
-    if (F.month === "all") return "—";
-    const parts = [];
-    if (+r.u.targetVisits) parts.push(`زيارات ${pct(r.visits, r.u.targetVisits)}%`);
-    if (+r.u.targetContracts) parts.push(`تعاقد ${pct(r.contracted, r.u.targetContracts)}%`);
-    if (+r.u.targetSales && seesMoney()) parts.push(`مبيعات ${pct(r.sales, r.u.targetSales)}%`);
-    return parts.join("<br>") || '<span class="muted">مفيش</span>';
-  };
+  tot.bonus = rows.reduce((a, r) => a + r.bonus, 0);
+  const tgtCell = (r) => (r.k && r.k.total ? `<span class="badge ${r.k.hits === r.k.total ? "green" : r.k.hits ? "amber" : "red"}">${r.k.hits} / ${r.k.total}</span>` : '<span class="muted">—</span>');
   // أسباب عدم الحجز
   const lost = {}; monthList.filter((x) => !x.booked && !x.contracted).forEach((x) => { const k = x.lostReason || "مش متحدد"; lost[k] = (lost[k] || 0) + 1; });
   const lostArr = Object.entries(lost).sort((a, b) => b[1] - a[1]);
@@ -755,24 +734,24 @@ function pageAdmin(v) {
       <div class="row">${canPrint() ? `<button class="btn sm ghost" id="csv">${ICON.dl}Excel</button><button class="btn sm wine" onclick="window.print()">${ICON.print}طباعة</button>` : ""}</div></div>
     ${isAdmin() && backupDue() ? `<div class="card backup-card no-print"><div><b>💾 وقت النسخة الاحتياطية</b><div class="small">${settings().lastBackupAt ? `آخر نسخة كانت ${fmtDate(settings().lastBackupAt)}` : "لسه ماخدتش أي نسخة"}. خد نسخة Excel دلوقتي واحتفظ بيها عندك.</div></div><button class="btn gold sm" id="bkBtn">${ICON.dl}خد نسخة</button></div>` : ""}
     <div class="quick no-print">
-      ${can("kpi") ? `<button onclick="location.hash='#kpi'">${ICON.chart}<span>KPI</span></button>` : ""}
+      ${can("kpi") ? `<button onclick="location.hash='#kpi'">${ICON.chart}<span>التارجت</span></button>` : ""}
       ${can("daily") ? `<button onclick="location.hash='#daily'">${ICON.bell}<span>التقارير اليومية</span></button>` : ""}
       <button onclick="location.hash='#messages'">${ICON.msg}<span>الرسايل</span></button>
       ${isAdmin() ? `<button onclick="location.hash='#settings'">${ICON.gear}<span>الإعدادات</span></button>` : `<button onclick="location.hash='#followups'">${ICON.bell}<span>متابعاتي</span></button>`}
     </div>
     <div class="toolbar no-print">${monthSelect("aMonth", F.month, true)}</div>
-    ${kpis(tot)}
+    ${kpis(tot, { month: F.month })}
     <div class="card"><h3>أداء كل سيلز — ${monthLabel(F.month)}</h3>
       <div class="table-wrap"><table class="t">
-        <thead><tr><th>السيلز</th><th>الزيارات</th><th>نزل الموقع</th><th>حجز</th><th>تعاقد</th><th>% الحجز</th><th>% التعاقد</th>${comm ? "<th>قيمة التعاقدات</th><th>العمولة</th>" : ""}<th>التارجت</th><th>متابعات متأخرة</th></tr></thead>
+        <thead><tr><th>السيلز</th><th>الزيارات</th><th>مقابلة شركة</th><th>نزل الموقع</th><th>حجز</th><th>تعاقد</th><th>% الحجز</th><th>% التعاقد</th>${comm ? "<th>قيمة المبيعات</th><th>البونص</th>" : ""}<th>حقق التارجت</th><th>متابعات متأخرة</th></tr></thead>
         <tbody>${rows.map((r) => `<tr>
           <td>${esc(r.u.name)}${r.u.active ? "" : ' <span class="badge red">متوقف</span>'}</td>
-          <td>${r.visits}</td><td>${r.site}</td><td>${r.booked}</td>
-          <td class="${r.contracted && r.contracted === best ? "top-star" : ""}">${r.contracted}${r.contracted && r.contracted === best ? " ⭐" : ""}</td>
+          ${[["all", r.visits], ["office", r.office], ["site", r.site], ["booked", r.booked]].map(([st, n]) => `<td class="go" data-go="${st}" data-month="${F.month}" data-sales="${r.u.id}">${n}</td>`).join("")}
+          <td class="go ${r.contracted && r.contracted === best ? "top-star" : ""}" data-go="contracted" data-month="${F.month}" data-sales="${r.u.id}">${r.contracted}${r.contracted && r.contracted === best ? " ⭐" : ""}</td>
           <td>${pct(r.booked, r.visits)}%</td><td>${pct(r.contracted, r.visits)}%</td>
-          ${comm ? `<td>${money(r.sales)}</td><td>${money(r.comm)}</td>` : ""}<td class="small">${tgtCell(r)}</td>
-          <td>${r.due ? `<span class="badge amber">${r.due}</span>` : "0"}</td></tr>`).join("") || `<tr><td colspan="11" class="muted">لسه مفيش سيلز. ضيفهم من صفحة «الفريق»</td></tr>`}
-          <tr class="total"><td>الإجمالي</td><td>${tot.visits}</td><td>${tot.site}</td><td>${tot.booked}</td><td>${tot.contracted}</td><td>${pct(tot.booked, tot.visits)}%</td><td>${pct(tot.contracted, tot.visits)}%</td>${comm ? `<td>${money(tot.sales)}</td><td>${money(tot.commission)}</td>` : ""}<td></td><td>${tot.due}</td></tr>
+          ${comm ? `<td>${money(r.sales)}</td><td>${r.bonus ? money(r.bonus) : "—"}</td>` : ""}<td>${tgtCell(r)}</td>
+          <td>${r.due ? `<span class="badge amber">${r.due}</span>` : "0"}</td></tr>`).join("") || `<tr><td colspan="12" class="muted">لسه مفيش سيلز. ضيفهم من صفحة «الفريق»</td></tr>`}
+          <tr class="total"><td>الإجمالي</td><td>${tot.visits}</td><td>${tot.office}</td><td>${tot.site}</td><td>${tot.booked}</td><td>${tot.contracted}</td><td>${pct(tot.booked, tot.visits)}%</td><td>${pct(tot.contracted, tot.visits)}%</td>${comm ? `<td>${money(tot.sales)}</td><td>${tot.bonus ? money(tot.bonus) : "—"}</td>` : ""}<td></td><td>${tot.due}</td></tr>
         </tbody></table></div>
       <p class="muted small" style="margin:8px 2px 0">كل زيارة بتتحسب للسيلز اللي جابها، حتى لو اتنقلت لسيلز تاني بعدين. والتعاقد وقيمته بيتحسبوا في شهر التعاقد.</p>
     </div>
@@ -790,9 +769,9 @@ function pageAdmin(v) {
 }
 
 function exportCSV(list, name) {
-  const H = ["تاريخ الزيارة", "اسم العميل", "رقم التليفون", "المشروع", "المنطقة", "مصدر العميل", "نزل الموقع", "حجز", "تعاقد", "تاريخ التعاقد", "الوحدة", "القيمة", "سبب عدم الحجز", "ميعاد المتابعة", "ملاحظات", "السيلز الحالي", "السيلز اللي جابه"];
+  const H = ["تاريخ الزيارة", "اسم العميل", "رقم التليفون", "المشروع", "المنطقة", "مصدر العميل", "مقابلة في الشركة", "نزل الموقع", "حجز", "تعاقد", "تاريخ التعاقد", "الوحدة", "القيمة", "سبب عدم الحجز", "ميعاد المتابعة", "ملاحظات", "السيلز الحالي", "السيلز اللي جابه"];
   const yn = (b) => (b ? "نعم" : "لا");
-  const rows = list.map((v) => [fmtDate(v.date), v.clientName, "\u200E" + (v.phone || ""), v.project, v.area, v.source, yn(v.siteVisit), yn(v.booked), yn(v.contracted), fmtDate(v.contractDate), v.unit, seesMoney() ? +v.price || "" : "", v.booked ? "" : v.lostReason, fmtDate(v.followUp), v.notes, v.salesName, v.originalSalesName]);
+  const rows = list.map((v) => [fmtDate(v.date), v.clientName, "\u200E" + (v.phone || ""), v.project, v.area, v.source, yn(v.officeMeeting), yn(v.siteVisit), yn(v.booked), yn(v.contracted), fmtDate(v.contractDate), v.unit, seesMoney() ? +v.price || "" : "", v.booked ? "" : v.lostReason, fmtDate(v.followUp), v.notes, v.salesName, v.originalSalesName]);
   const csv = [H, ...rows].map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
@@ -813,10 +792,10 @@ function pageTeam(v) {
         <div class="meta">عملاء معاه دلوقتي: <b>${count(u.id)}</b> • زيارات جابها: <b>${made(u.id)}</b></div>
         ${u.role !== "admin" ? `<div class="meta">👁️ يشوف: <b>${SCOPES[permsOf(u).scope]}</b>${u.leaderId ? ` • تبع: <b>${esc(S.users.find((x) => x.id === u.leaderId)?.name || "")}</b>` : ""}</div>` : ""}
         ${u.role !== "admin" && permsOf(u).scope === "team" ? `<div class="meta">👥 فريقه: <b>${esc(S.users.filter((x) => x.leaderId === u.id).map((x) => x.name).join("، ") || "لسه مفيش")}</b></div>` : ""}
-        ${u.role !== "admin" ? `<div class="meta">🎯 التارجت الشهري: ${[+u.targetVisits ? `${u.targetVisits} زيارة` : "", +u.targetContracts ? `${u.targetContracts} تعاقد` : "", +u.targetSales ? money(u.targetSales) : "", +u.targetCalls ? `${u.targetCalls} مكالمة` : "", +u.targetNewNumbers ? `${u.targetNewNumbers} رقم جديد` : "", +u.targetScheduled ? `${u.targetScheduled} زيارة متحددة` : ""].filter(Boolean).join(" • ") || "مش متحدد"}</div>` : ""}
+        ${u.role !== "admin" ? `<div class="meta">🎯 المطلوب منه في الشهر: ${KPI_DEFS.map((k) => (targetOf(u, k) ? `${targetOf(u, k)} ${k.label}${+u[k.target] ? "*" : ""}` : "")).filter(Boolean).join(" • ") || "مش متحدد"}</div>` : ""}
         ${u.id !== S.user.uid ? `<div class="acts">
           <button class="btn sm gold" data-tgt="${u.id}">🎯 التارجت</button>
-          ${u.role !== "admin" ? `<button class="btn sm wine" onclick="location.hash='#statement/${u.id}'">كشف الحساب</button>` : ""}
+          ${u.role !== "admin" ? `<button class="btn sm wine" onclick="location.hash='#statement/${u.id}'">📊 إنجازه الشهري</button>` : ""}
           <button class="btn sm ghost" data-ren="${u.id}">تعديل الاسم</button>
           <button class="btn sm ghost" data-role="${u.id}">🔑 الصلاحيات</button>
           <button class="btn sm ${u.active ? "red" : "wine"}" data-act="${u.id}">${u.active ? "إيقاف الحساب" : "تشغيل الحساب"}</button>
@@ -838,19 +817,12 @@ function pageTeam(v) {
   v.querySelectorAll("[data-tgt]").forEach((b) => b.onclick = () => {
     const u = S.users.find((x) => x.id === b.dataset.tgt);
     openModal(`<h3>🎯 تارجت ${esc(u.name)} الشهري</h3>
-      <p class="muted small" style="margin-top:0">سيب الخانة فاضية لو مش عايز تحدد تارجت ليها. التارجت بيتطبق على كل شهر.</p>
-      <div class="field"><label>عدد الزيارات</label><input class="input ltr" id="tgV" type="number" min="0" inputmode="numeric" value="${esc(u.targetVisits || "")}"></div>
-      <div class="field"><label>عدد التعاقدات</label><input class="input ltr" id="tgC" type="number" min="0" inputmode="numeric" value="${esc(u.targetContracts || "")}"></div>
-      <div class="field"><label>قيمة المبيعات (ج.م)</label><input class="input ltr" id="tgS" type="number" min="0" inputmode="numeric" value="${esc(u.targetSales || "")}"></div>
-      <div class="grid2">
-        <div class="field"><label>المكالمات في الشهر</label><input class="input ltr" id="tgK" type="number" min="0" inputmode="numeric" value="${esc(u.targetCalls || "")}"></div>
-        <div class="field"><label>أرقام جديدة في الشهر</label><input class="input ltr" id="tgN" type="number" min="0" inputmode="numeric" value="${esc(u.targetNewNumbers || "")}"></div>
-        <div class="field"><label>زيارات يحددها في الشهر</label><input class="input ltr" id="tgH" type="number" min="0" inputmode="numeric" value="${esc(u.targetScheduled || "")}"></div>
-      </div>
+      <p class="muted small" style="margin-top:0">سيب الخانة فاضية عشان ياخد <b>المطلوب العام</b> اللي في الإعدادات (مكتوب جوه الخانة). اكتب رقم لو عايزه يبقى ليه مطلوب مختلف.</p>
+      <div class="grid2">${KPI_DEFS.map((k) => `<div class="field"><label>${k.label}</label><input class="input ltr" id="tg_${k.key}" type="number" min="0" inputmode="numeric" value="${esc(+u[k.target] || "")}" placeholder="${+settings().kpiTargets[k.key]?.target || 0}"></div>`).join("")}</div>
       <div class="row end"><button class="btn ghost" data-close>إلغاء</button><button class="btn gold" id="tgOk">حفظ</button></div>`);
     $("#tgOk").onclick = async () => {
       try {
-        await updateDoc(doc(db, "users", u.id), { targetVisits: +$("#tgV").value || 0, targetContracts: +$("#tgC").value || 0, targetSales: +$("#tgS").value || 0, targetCalls: +$("#tgK").value || 0, targetNewNumbers: +$("#tgN").value || 0, targetScheduled: +$("#tgH").value || 0 });
+        await updateDoc(doc(db, "users", u.id), Object.fromEntries(KPI_DEFS.map((k) => [k.target, +$("#tg_" + k.key).value || 0])));
         closeModal(); toast("اتحفظ التارجت ✓");
       } catch (e) { toast(errMsg(e), true); }
     };
@@ -1018,28 +990,19 @@ function pageSettings(v) {
       <div class="field"><label>مصادر العملاء</label><textarea class="input" id="lS" rows="5">${lines(st.sources)}</textarea></div>
       <div class="field"><label>أسباب عدم الحجز</label><textarea class="input" id="lL" rows="6">${lines(st.lossReasons)}</textarea></div>
     </div>
-    <div class="card"><h3>العمولة (في الألف ‰ من قيمة الوحدة)</h3>
-      <p class="muted small" style="margin-top:0">عميل الشركة: أول بيعة في الشهر بالنسبة الأساسية، وكل بيعة بعدها من نفس النوع بتزيد بالقيمة اللي تحددها، لحد الحد الأقصى. والعميل الشخصي نسبته ثابتة. وتقدر تغيّر نسبة أي بيعة بإيدك من صفحتها.</p>
-      <div class="table-wrap"><table class="t settings-t">
-        <thead><tr><th></th><th>أول بيعة ‰</th><th>الزيادة كل بيعة ‰</th><th>الحد الأقصى ‰</th><th>عميل شخصي ‰</th></tr></thead>
-        <tbody>
-          <tr><td>سكني</td><td>${numIn("cRB", st.commission.resBase)}</td><td>${numIn("cRS", st.commission.resStep)}</td><td>${numIn("cRM", st.commission.resMax)}</td><td>${numIn("cPR", st.commission.personalRes)}</td></tr>
-          <tr><td>تجاري</td><td>${numIn("cCB", st.commission.comBase)}</td><td>${numIn("cCS", st.commission.comStep)}</td><td>${numIn("cCM", st.commission.comMax)}</td><td>${numIn("cPC", st.commission.personalCom)}</td></tr>
-        </tbody></table></div>
-    </div>
-    <div class="card"><h3>الـ KPI والحضور</h3>
-      <p class="muted small" style="margin-top:0"><b>الوزن:</b> أهمية البند في التقييم (المجموع 100). <b>البونص:</b> مبلغ بياخده السيلز لو حقق النسبة اللي جنبه أو أكتر، ولو سيبته 0 يبقى البند للتقييم بس. البنود الأساسية تارجتها بيتحدد لكل سيلز من «الفريق»، والبنود الإضافية انت بتقيّم فيها كل سيلز من 100 من صفحة KPI.</p>
+    <div class="card"><h3>🎯 التارجت الشهري والبونص</h3>
+      <p class="muted small" style="margin-top:0"><b>المطلوب:</b> أقل رقم لازم كل سيلز يعمله في الشهر (اكتب 0 لو البند مش مطلوب). <b>لو وصل لـ</b> الرقم ده أو أكتر <b>ياخد بونص</b> بالمبلغ اللي جنبه (سيبه 0 لو مفيش بونص).<br>لو عايز سيلز معين يبقى ليه مطلوب مختلف، غيّره من «الفريق» ثم «التارجت».</p>
       <div class="table-wrap"><table class="t settings-t kpi-t">
-        <thead><tr><th>البند</th><th>الوزن</th><th>بونص (ج.م)</th><th>لو حقق %</th><th></th></tr></thead>
-        <tbody>${KPI_DEFS.map((k) => `<tr><td>${k.label}</td><td>${numIn("kw_" + k.key, st.kpiWeights[k.key], "1")}</td><td>${numIn("kb_" + k.key, st.kpiBonus[k.key]?.amount || 0, "50")}</td><td>${numIn("kt_" + k.key, st.kpiBonus[k.key]?.threshold || 100, "5")}</td><td></td></tr>`).join("")}</tbody>
+        <thead><tr><th>البند</th><th>المطلوب في الشهر</th><th>لو وصل لـ</th><th>البونص (ج.م)</th><th></th></tr></thead>
+        <tbody>${KPI_DEFS.map((k) => `<tr><td>${k.label}</td><td>${numIn("kt_" + k.key, st.kpiTargets[k.key]?.target || 0, "1")}</td><td>${numIn("ka_" + k.key, st.kpiTargets[k.key]?.bonusAt || 0, "1")}</td><td>${numIn("kb_" + k.key, st.kpiTargets[k.key]?.bonus || 0, "50")}</td><td></td></tr>`).join("")}</tbody>
         <tbody id="custRows"></tbody>
       </table></div>
-      <button type="button" class="btn sm ghost" id="addCust" style="margin-top:10px">${ICON.plus}إضافة بند جديد</button>
-      <p class="small" id="wSum" style="margin:10px 0 6px"></p>
-      <div class="sub-box" style="margin-top:8px"><b>🎁 بونص على التقييم الكلي:</b>
-        <div class="row" style="margin-top:8px">لو التقييم ${numIn("sbT", st.kpiScoreBonus.threshold, "1")} من 100 أو أكتر ياخد ${numIn("sbA", st.kpiScoreBonus.amount, "50")} ج.م</div></div>
+      <button type="button" class="btn sm ghost" id="addCust" style="margin-top:10px">${ICON.plus}إضافة بند تقيّمه بنفسك</button>
+      <p class="muted small" style="margin:8px 0 0">البنود اللي بتضيفها (زي «التعامل مع العملاء») بتقيّم فيها كل سيلز من 100 من صفحة التارجت. و«لو وصل لـ» فيها معناها الدرجة اللي ياخد عندها البونص.</p>
+    </div>
+    <div class="card"><h3>📋 التقرير اليومي</h3>
       <div class="grid2">
-        <div class="field"><label>ميعاد بداية الشغل (تقرير الصبح بعده = تأخير)</label><input class="input ltr" id="wStart" type="time" value="${esc(st.workStart)}"></div>
+        <div class="field"><label>ميعاد بداية الشغل (لو تقرير الصبح اتبعت بعده بيظهر لك تنبيه)</label><input class="input ltr" id="wStart" type="time" value="${esc(st.workStart)}"></div>
         <div class="field"><label>أيام الإجازة الأسبوعية</label><div class="chips" id="wkChips">${["الأحد", "الاتنين", "التلات", "الأربع", "الخميس", "الجمعة", "السبت"].map((d, i) => `<button type="button" class="chip ${st.weekend.includes(i) ? "on" : ""}" data-wd="${i}">${d}</button>`).join("")}</div></div>
       </div>
     </div>
@@ -1049,27 +1012,21 @@ function pageSettings(v) {
   const wk = new Set(st.weekend);
   v.querySelectorAll("[data-wd]").forEach((b) => b.onclick = () => { const d = +b.dataset.wd; wk.has(d) ? wk.delete(d) : wk.add(d); b.classList.toggle("on", wk.has(d)); });
   let cust = st.kpiCustom.map((c) => ({ ...c }));
-  const readCust = () => { cust = cust.map((c) => ({ id: c.id, label: $(`#cl_${c.id}`)?.value.trim() ?? c.label, weight: n(`#cw_${c.id}`), amount: n(`#cb_${c.id}`), threshold: n(`#ct_${c.id}`) || 100 })); };
+  const readCust = () => { cust = cust.map((c) => ({ id: c.id, label: $(`#cl_${c.id}`)?.value.trim() ?? c.label, bonusAt: n(`#ca_${c.id}`), bonus: n(`#cb_${c.id}`) })); };
   const drawCust = () => {
-    $("#custRows").innerHTML = cust.map((c) => `<tr class="cust"><td><input class="input" id="cl_${c.id}" value="${esc(c.label)}" placeholder="اسم البند"></td><td>${numIn("cw_" + c.id, c.weight, "1")}</td><td>${numIn("cb_" + c.id, c.amount, "50")}</td><td>${numIn("ct_" + c.id, c.threshold || 100, "5")}</td><td><button type="button" class="icon-x" data-delc="${c.id}">✕</button></td></tr>`).join("");
-    $("#custRows").querySelectorAll("[data-delc]").forEach((b) => b.onclick = () => { readCust(); cust = cust.filter((c) => c.id !== b.dataset.delc); drawCust(); sumW(); });
-    $("#custRows").querySelectorAll("input").forEach((i) => i.addEventListener("input", sumW));
+    $("#custRows").innerHTML = cust.map((c) => `<tr class="cust"><td><input class="input" id="cl_${c.id}" value="${esc(c.label)}" placeholder="اسم البند"></td><td class="muted small">تقييم من 100</td><td>${numIn("ca_" + c.id, c.bonusAt || 0, "5")}</td><td>${numIn("cb_" + c.id, c.bonus || 0, "50")}</td><td><button type="button" class="icon-x" data-delc="${c.id}">✕</button></td></tr>`).join("");
+    $("#custRows").querySelectorAll("[data-delc]").forEach((b) => b.onclick = () => { readCust(); cust = cust.filter((c) => c.id !== b.dataset.delc); drawCust(); });
   };
-  const sumW = () => { const t = KPI_DEFS.reduce((a, k) => a + n("#kw_" + k.key), 0) + cust.reduce((a, c) => a + ($(`#cw_${c.id}`) ? n(`#cw_${c.id}`) : +c.weight || 0), 0); $("#wSum").innerHTML = `مجموع الأوزان: <b style="color:${t === 100 ? "var(--green)" : "var(--red)"}">${t}</b> من 100${t === 100 ? " ✓" : " (الأحسن يبقى 100)"}`; };
-  $("#addCust").onclick = () => { readCust(); cust.push({ id: "c" + Date.now().toString(36), label: "", weight: 0, amount: 0, threshold: 100 }); drawCust(); sumW(); $("#custRows tr:last-child input").focus(); };
+  $("#addCust").onclick = () => { readCust(); cust.push({ id: "c" + Date.now().toString(36), label: "", bonusAt: 90, bonus: 0 }); drawCust(); $("#custRows tr:last-child input").focus(); };
   drawCust();
-  KPI_DEFS.forEach((k) => $("#kw_" + k.key).addEventListener("input", sumW)); sumW();
   $("#sSave").onclick = async () => {
     try {
       await setDoc(doc(db, "settings", "main"), {
         templates: { visited: $("#tV").value, booked: $("#tB").value, contracted: $("#tC").value },
         remindDays: Math.max(1, +$("#rD").value || 30),
         projects: arr("#lP"), areas: arr("#lA"), sources: arr("#lS"), lossReasons: arr("#lL"),
-        commission: { resBase: n("#cRB"), resStep: n("#cRS"), resMax: n("#cRM"), personalRes: n("#cPR"), comBase: n("#cCB"), comStep: n("#cCS"), comMax: n("#cCM"), personalCom: n("#cPC") },
-        kpiWeights: Object.fromEntries(KPI_DEFS.map((k) => [k.key, n("#kw_" + k.key)])),
-        kpiBonus: Object.fromEntries(KPI_DEFS.map((k) => [k.key, { amount: n("#kb_" + k.key), threshold: n("#kt_" + k.key) || 100 }])),
+        kpiTargets: Object.fromEntries(KPI_DEFS.map((k) => [k.key, { target: n("#kt_" + k.key), bonusAt: n("#ka_" + k.key), bonus: n("#kb_" + k.key) }])),
         kpiCustom: (readCust(), cust.filter((c) => c.label)),
-        kpiScoreBonus: { threshold: n("#sbT") || 85, amount: n("#sbA") },
         workStart: $("#wStart").value || "10:00", weekend: [...wk],
         updatedAt: serverTimestamp(),
       }, { merge: true });
@@ -1099,69 +1056,53 @@ function workingDays(month) {
 }
 
 // ============================ KPI ============================
+// كل بند ليه: المطلوب في الشهر، ولو وصل لرقم معين ياخد بونص
 const KPI_DEFS = [
-  { key: "visits", label: "الزيارات", target: "targetVisits", unit: "" },
-  { key: "contracts", label: "التعاقدات", target: "targetContracts", unit: "" },
-  { key: "sales", label: "قيمة المبيعات", target: "targetSales", unit: "money" },
-  { key: "calls", label: "المكالمات", target: "targetCalls", unit: "" },
-  { key: "newNumbers", label: "أرقام جديدة", target: "targetNewNumbers", unit: "" },
-  { key: "scheduled", label: "زيارات اتحددت", target: "targetScheduled", unit: "" },
-  { key: "commitment", label: "الالتزام بالتقارير وتخليص الخطة", fixed: true, unit: "%" },
-  { key: "attendance", label: "الحضور في الميعاد", fixed: true, unit: "%" },
+  { key: "visits", label: "الزيارات", target: "targetVisits" },
+  { key: "contracts", label: "التعاقدات", target: "targetContracts" },
+  { key: "calls", label: "المكالمات", target: "targetCalls" },
+  { key: "newNumbers", label: "أرقام جديدة", target: "targetNewNumbers" },
+  { key: "scheduled", label: "زيارات اتحددت", target: "targetScheduled" },
+  { key: "ads", label: "الإعلانات", target: "targetAds" },
 ];
+// المطلوب للسيلز ده: لو المدير حط له رقم خاص بيه، وإلا المطلوب العام من الإعدادات
+const targetOf = (u, k) => { const own = +u?.[k.target] || 0; return own || +settings().kpiTargets[k.key]?.target || 0; };
 function kpiFor(u, month) {
   const st = settings();
   const ps = periodStats(S.visits, month, (x) => (x.originalSalesId || x.salesId) === u.id);
-  const days = workingDays(month);
   const reps = S.daily.filter((r) => r.salesId === u.id && r.date.startsWith(month));
   const sum = (f) => reps.reduce((a, r) => a + (+r.evening?.[f] || 0), 0);
-  const full = reps.filter((r) => r.morning && r.evening);
-  const onTime = reps.filter((r) => { const t = tsDate(r.morning?.at); return t && localDay(t) === r.date && hhmm(t) <= st.workStart; }).length;
-  // نسبة اللي خلّصه من خطة الصبح (متابعات + متأخر + زيارات)
-  const planned = full.reduce((a, r) => a + (+r.morning.followups || 0) + (+r.morning.overdue || 0) + (+r.morning.visits || 0), 0);
-  const doneAll = full.reduce((a, r) => a + Math.min(+r.evening.followupsDone || 0, +r.morning.followups || 0) + Math.min(+r.evening.overdueDone || 0, +r.morning.overdue || 0) + Math.min(+r.evening.visitsDone || 0, +r.morning.visits || 0), 0);
-  const repPct = days.length ? (full.length / days.length) * 100 : 0;
-  const clrPct = planned ? (doneAll / planned) * 100 : full.length ? 100 : 0;
-  const got = {
-    visits: ps.visits, contracts: ps.contracted, sales: ps.sales,
-    calls: sum("calls"), newNumbers: sum("newNumbers"), scheduled: sum("scheduled"),
-    commitment: Math.round((repPct + clrPct) / 2), attendance: days.length ? Math.round((onTime / days.length) * 100) : 0,
-  };
-  let wSum = 0, score = 0;
-  const bonusOf = (key, p, active, cfg) => { const b = cfg || st.kpiBonus[key] || {}; const amt = +b.amount || 0, th = +b.threshold || 100; return { bonus: amt, th, earned: active && amt > 0 && p >= th ? amt : 0 }; };
+  const got = { visits: ps.visits, contracts: ps.contracted, calls: sum("calls"), newNumbers: sum("newNumbers"), scheduled: sum("scheduled"), ads: sum("ads") };
   const items = KPI_DEFS.map((k) => {
-    const w = +st.kpiWeights[k.key] || 0;
-    const tgt = k.fixed ? 100 : +u[k.target] || 0;
-    const active = w > 0 && tgt > 0;
-    const p = active ? Math.min(100, (got[k.key] / tgt) * 100) : 0;
-    if (active) { wSum += w; score += w * p; }
-    return { ...k, w, tgt, got: got[k.key], p: Math.round(p), active, ...bonusOf(k.key, Math.round(p), active) };
+    const cfg = st.kpiTargets[k.key] || {};
+    const tgt = targetOf(u, k), at = +cfg.bonusAt || 0, bonus = +cfg.bonus || 0;
+    const active = tgt > 0;
+    const p = active ? Math.round((got[k.key] / tgt) * 100) : 0;
+    return { ...k, tgt, got: got[k.key], p, active, hit: active && got[k.key] >= tgt, bonusAt: at, bonus, earned: bonus > 0 && at > 0 && got[k.key] >= at ? bonus : 0 };
   });
-  // البنود الإضافية (تقييم المدير من 100)
+  // بنود إضافية بيقيّمها المدير من 100
   const rt = S.ratings.find((r) => r.id === `${u.id}_${month}`)?.values || {};
   st.kpiCustom.forEach((c) => {
-    const w = +c.weight || 0; const val = rt[c.id];
-    const rated = val !== undefined && val !== null && val !== "";
-    const active = w > 0 && rated;
-    const p = active ? Math.min(100, +val) : 0;
-    if (active) { wSum += w; score += w * p; }
-    items.push({ key: c.id, label: c.label, custom: true, w, tgt: 100, got: rated ? +val : null, p: Math.round(p), active, rated, unit: "rate", ...bonusOf(c.id, Math.round(p), active, c) });
+    const val = rt[c.id]; const rated = val !== undefined && val !== null && val !== "";
+    const at = +c.bonusAt || 0, bonus = +c.bonus || 0;
+    items.push({ key: c.id, label: c.label, custom: true, tgt: 100, got: rated ? +val : 0, p: rated ? +val : 0, active: rated, rated, hit: rated && +val >= (at || 100),
+      bonusAt: at, bonus, earned: rated && bonus > 0 && at > 0 && +val >= at ? bonus : 0 });
   });
-  const total = wSum ? Math.round(score / wSum) : 0;
-  const sb = st.kpiScoreBonus; const scoreBonus = +sb.amount && total >= +sb.threshold ? +sb.amount : 0;
-  const bonusLines = items.filter((i) => i.earned).map((i) => ({ label: `بونص KPI: ${i.label} (حقق ${i.p}%)`, amount: i.earned }));
-  if (scoreBonus) bonusLines.push({ label: `بونص التقييم الكلي (${total} من 100)`, amount: scoreBonus });
-  return { items, score: total, ads: sum("ads"), days: days.length, reports: full.length, onTime, ps, bonusLines, kpiBonus: bonusLines.reduce((a, b) => a + b.amount, 0) };
+  const act = items.filter((i) => i.active);
+  const score = act.length ? Math.round(act.reduce((a, i) => a + Math.min(100, i.p), 0) / act.length) : 0;
+  const bonusLines = items.filter((i) => i.earned).map((i) => ({ label: `${i.label}: وصل ${i.got}${i.custom ? "/100" : ""} (البونص عند ${i.bonusAt})`, amount: i.earned }));
+  return { items, score, hits: act.filter((i) => i.hit).length, total: act.length, ps, bonusLines, kpiBonus: bonusLines.reduce((a, b) => a + b.amount, 0),
+    reportDays: reps.filter((r) => r.morning && r.evening).length, days: workingDays(month).length };
 }
-const scoreClass = (s) => (s >= 85 ? "green" : s >= 60 ? "amber" : "red");
-const scoreLabel = (s) => (s >= 85 ? "ممتاز" : s >= 70 ? "كويس" : s >= 50 ? "محتاج يتحسن" : "ضعيف");
+const scoreClass = (s) => (s >= 100 ? "green" : s >= 70 ? "amber" : "red");
 function kpiBlock(k, own = false) {
   const showMoney = own || seesMoney();
-  return `<div class="score-head"><div class="score ${scoreClass(k.score)}">${k.score}<small>/100</small></div><div><b>${scoreLabel(k.score)}</b><div class="muted small">تقارير كاملة ${k.reports} من ${k.days} يوم شغل • حضور في الميعاد ${k.onTime} يوم • إعلانات ${k.ads}</div></div></div>
-    ${k.items.map((i) => `<div class="tbar ${i.active ? "" : "off"}"><div class="tbar-top"><b>${i.label} <span class="muted small">(وزن ${i.w})</span>${i.bonus && showMoney ? ` <span class="badge ${i.earned ? "green" : ""}">${i.earned ? "✓ " : ""}بونص ${money(i.bonus)} عند ${i.th}%</span>` : ""}</b>
-      <span>${i.active ? (i.unit === "rate" ? `تقييم المدير <b class="${i.p >= 100 ? "ok" : ""}">${i.p}%</b>` : `${i.unit === "money" ? (showMoney ? money(i.got) : "—") : i.got}${i.unit === "%" ? "%" : ""} من ${i.unit === "money" ? (showMoney ? money(i.tgt) : "—") : i.tgt}${i.unit === "%" ? "%" : ""} <b class="${i.p >= 100 ? "ok" : ""}">${i.p}%</b>`) : i.custom && i.w ? "لسه ماتقيّمش" : "مش داخل في الحساب"}</span></div>
-      <div class="tbar-track"><div class="tbar-fill ${i.p >= 100 ? "done" : i.p >= 60 ? "mid" : ""}" style="width:${i.p}%"></div></div></div>`).join("")}
-    ${k.kpiBonus && showMoney ? `<div class="kpi-bonus">🎁 بونص الـ KPI المستحق: <b>${money(k.kpiBonus)}</b></div>` : ""}`;
+  return `<div class="score-head"><div class="score ${scoreClass(k.score)}">${k.hits}<small>/${k.total}</small></div>
+      <div><b>حقق ${k.hits} من ${k.total} تارجت</b><div class="muted small">متوسط الإنجاز ${k.score}% • بعت التقرير اليومي ${k.reportDays} من ${k.days} يوم شغل${showMoney ? ` • قيمة المبيعات ${money(k.ps.sales)}` : ""}</div></div></div>
+    ${k.items.map((i) => `<div class="tbar ${i.active ? "" : "off"}"><div class="tbar-top"><b>${esc(i.label)}${i.hit ? " ✅" : ""}${i.bonus && showMoney ? ` <span class="badge ${i.earned ? "green" : ""}">${i.earned ? "🎁 " : ""}بونص ${money(i.bonus)} لو وصل ${i.bonusAt}</span>` : ""}</b>
+      <span>${i.custom ? (i.rated ? `تقييم المدير <b class="${i.hit ? "ok" : ""}">${i.got} / 100</b>` : "لسه ماتقيّمش") : i.active ? `${i.got} من ${i.tgt} المطلوب <b class="${i.hit ? "ok" : ""}">${i.p}%</b>` : "مفيش تارجت"}</span></div>
+      <div class="tbar-track"><div class="tbar-fill ${i.hit ? "done" : i.p >= 60 ? "mid" : ""}" style="width:${Math.min(100, i.p)}%"></div></div></div>`).join("")}
+    ${k.kpiBonus && showMoney ? `<div class="kpi-bonus">🎁 البونص المستحق الشهر ده: <b>${money(k.kpiBonus)}</b></div>` : ""}`;
 }
 
 function pageKpi(v) {
@@ -1169,15 +1110,15 @@ function pageKpi(v) {
   const list = S.users.filter((u) => u.role !== "admin" && u.id !== S.user.uid).map((u) => ({ u, k: kpiFor(u, F.month) })).sort((a, b) => b.k.score - a.k.score);
   const custom = settings().kpiCustom;
   v.innerHTML = `
-    <div class="print-only print-head"><img src="img/logo.png" alt=""><div><div class="pt">تقييم الـ KPI — ${monthLabel(F.month)}</div><div>${COMPANY} • تاريخ الطباعة: ${fmtDate(today())}</div></div></div>
-    <div class="page-title no-print"><h2>تقييم الـ KPI</h2>${canPrint() ? `<button class="btn sm wine" onclick="window.print()">${ICON.print}طباعة</button>` : ""}</div>
+    <div class="print-only print-head"><img src="img/logo.png" alt=""><div><div class="pt">التارجت والـ KPI — ${monthLabel(F.month)}</div><div>${COMPANY} • تاريخ الطباعة: ${fmtDate(today())}</div></div></div>
+    <div class="page-title no-print"><h2>التارجت والـ KPI</h2>${canPrint() ? `<button class="btn sm wine" onclick="window.print()">${ICON.print}طباعة</button>` : ""}</div>
     <div class="toolbar no-print">${monthSelect("kMonth", F.month)}</div>
     <div class="card"><h3>الترتيب</h3><div class="table-wrap"><table class="t">
-      <thead><tr><th>السيلز</th><th>التقييم</th>${seesMoney() ? "<th>بونص KPI</th>" : ""}${(list[0]?.k.items || KPI_DEFS).map((k) => `<th>${esc(k.label)}</th>`).join("")}</tr></thead>
+      <thead><tr><th>السيلز</th><th>حقق</th>${seesMoney() ? "<th>قيمة المبيعات</th><th>البونص</th>" : ""}${(list[0]?.k.items || KPI_DEFS).map((k) => `<th>${esc(k.label)}</th>`).join("")}</tr></thead>
       <tbody>${list.map(({ u, k }, i) => `<tr><td>${i === 0 && k.score ? "🥇 " : ""}${esc(u.name)}${u.active ? "" : ' <span class="badge red">متوقف</span>'}</td>
-        <td><span class="badge ${scoreClass(k.score)}">${k.score}</span></td>${seesMoney() ? `<td>${k.kpiBonus ? money(k.kpiBonus) : "—"}</td>` : ""}${k.items.map((x) => `<td>${x.active ? x.p + "%" : '<span class="muted">—</span>'}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="10" class="muted">لسه مفيش سيلز</td></tr>`}</tbody>
+        <td><span class="badge ${scoreClass(k.score)}">${k.hits} / ${k.total}</span></td>${seesMoney() ? `<td>${money(k.ps.sales)}</td><td>${k.kpiBonus ? money(k.kpiBonus) : "—"}</td>` : ""}${k.items.map((x) => `<td class="${x.hit ? "ok-t" : ""}">${x.custom ? (x.rated ? x.got : "—") : x.active ? `${x.got} / ${x.tgt}` : '<span class="muted">—</span>'}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="12" class="muted">لسه مفيش سيلز</td></tr>`}</tbody>
     </table></div><p class="muted small" style="margin:8px 2px 0">دوس على اسم أي سيلز تحت عشان تشوف تفاصيله.</p></div>
-    ${list.map(({ u, k }) => `<div class="card"><h3>${esc(u.name)} ${can("money") ? `<button class="btn sm ghost no-print" style="margin-inline-start:auto" onclick="location.hash='#statement/${u.id}'">كشف الحساب</button>` : ""}</h3>
+    ${list.map(({ u, k }) => `<div class="card"><h3>${esc(u.name)} <button class="btn sm ghost no-print" style="margin-inline-start:auto" onclick="location.hash='#statement/${u.id}'">تفاصيل شهره</button></h3>
       ${custom.length && can("rateKpi") ? `<div class="rate-box no-print"><b>قيّم ${esc(u.name)} في البنود الإضافية (من 100)</b>
         <div class="rate-grid">${custom.map((c) => { const it = k.items.find((x) => x.key === c.id); return `<label>${esc(c.label)}<input class="input ltr num-in" type="number" min="0" max="100" data-rate="${u.id}|${c.id}" value="${it?.rated ? it.got : ""}" placeholder="—"></label>`; }).join("")}</div>
         <button class="btn sm gold" data-saverate="${u.id}">حفظ التقييم</button></div>` : ""}
@@ -1360,84 +1301,48 @@ function fixDailyModal(u, day) {
   };
 }
 
-// ============================ كشف الحساب ============================
+// ============================ الإنجاز الشهري ============================
+// السيلز يشوف شهره: الزيارات والتعاقدات والتارجت والبونص والتزامه بالتقارير
 function pageStatement(v, uidArg) {
-  const admin = isAdmin();
-  const other = !!uidArg && seesTeam() && can("money");
+  const other = !!uidArg && seesTeam() && can("kpi");
   const uid = other ? uidArg : S.user.uid;
   const u = other ? S.users.find((x) => x.id === uid) : S.me;
   if (!u) { v.innerHTML = emptyBox("السيلز ده مش موجود"); return; }
   const F = S.filters; if (!F.month || F.month === "all") F.month = thisMonth();
-  const lines = commissionLines(uid, F.month);
-  const comm = lines.reduce((a, l) => a + l.amount, 0);
-  const adj = adjFor(uid, F.month);
-  const bonus = adj.filter((a) => a.type === "bonus").reduce((s, a) => s + (+a.amount || 0), 0);
-  const ded = adj.filter((a) => a.type === "deduction").reduce((s, a) => s + (+a.amount || 0), 0);
+  const own = !other;
+  const showMoney = own || seesMoney();
   const k = kpiFor({ ...u, id: uid }, F.month);
-  const kb = k.kpiBonus;
-
+  const ps = k.ps;
+  const deals = S.visits.filter((x) => (x.originalSalesId || x.salesId) === uid && x.contracted && inMonth(x.contractDate || x.date, F.month))
+    .sort((a, b) => (a.contractDate || a.date).localeCompare(b.contractDate || b.date));
+  const booked = S.visits.filter((x) => (x.originalSalesId || x.salesId) === uid && x.booked && !x.contracted && inMonth(x.date, F.month));
+  const reps = S.daily.filter((r) => r.salesId === uid && r.date.startsWith(F.month));
+  const sumR = (part, f) => reps.reduce((a, r) => a + (+r[part]?.[f] || 0), 0);
+  const days = workingDays(F.month);
+  const missing = days.filter((d) => !reps.some((r) => r.date === d && r.morning && r.evening));
   v.innerHTML = `
-    <div class="print-only print-head"><img src="img/logo.png" alt=""><div><div class="pt">كشف حساب ${esc(u.name)} — ${monthLabel(F.month)}</div><div>${COMPANY} • تاريخ الطباعة: ${fmtDate(today())}</div></div></div>
-    <div class="page-title no-print"><h2>${other ? "كشف حساب " + esc(u.name) : "حسابي"}</h2>
-      <div class="row">${other ? `<button class="btn sm ghost" onclick="history.back()">رجوع</button>` : ""}<button class="btn sm wine" onclick="window.print()">${ICON.print}طباعة</button></div></div>
+    <div class="print-only print-head"><img src="img/logo.png" alt=""><div><div class="pt">الإنجاز الشهري — ${esc(u.name)} — ${monthLabel(F.month)}</div><div>${COMPANY} • تاريخ الطباعة: ${fmtDate(today())}</div></div></div>
+    <div class="page-title no-print"><h2>${other ? "إنجاز " + esc(u.name) : "إنجازي الشهري"}</h2>
+      <div class="row">${other ? `<button class="btn sm ghost" onclick="history.back()">رجوع</button>` : ""}${canPrint() ? `<button class="btn sm wine" onclick="window.print()">${ICON.print}طباعة</button>` : ""}</div></div>
     <div class="toolbar no-print">${monthSelect("stMonth", F.month)}</div>
-    <div class="money-row">
-      <div class="kpi money"><div class="l">العمولة</div><div class="n">${money(comm)}</div></div>
-      <div class="kpi money" style="border-top-color:var(--green)"><div class="l">بونص (KPI + إضافي)</div><div class="n" style="color:var(--green)">+ ${money(bonus + kb)}</div></div>
-      <div class="kpi money" style="border-top-color:var(--red)"><div class="l">خصومات</div><div class="n" style="color:var(--red)">− ${money(ded)}</div></div>
-      <div class="kpi money net"><div class="l">الصافي المستحق</div><div class="n">${money(comm + bonus + kb - ded)}</div></div>
+    ${kpis({ ...ps, sales: showMoney ? ps.sales : undefined, bonus: showMoney ? k.kpiBonus : 0, own: showMoney }, { month: F.month, sales: other ? uid : "" })}
+    <div class="card"><h3>🎯 التارجت</h3>${kpiBlock(k, own)}</div>
+    <div class="card"><h3>✍️ التعاقدات (${deals.length})</h3>
+      ${deals.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>العميل</th><th>تاريخ التعاقد</th><th>المشروع</th><th>الوحدة</th>${showMoney ? "<th>القيمة</th>" : ""}</tr></thead>
+        <tbody>${deals.map((d) => `<tr><td>${esc(d.clientName)}</td><td>${fmtDate(d.contractDate || d.date)}</td><td>${esc(d.project || "")}</td><td>${esc(d.unit || "")}</td>${showMoney ? `<td>${+d.price ? money(d.price) : '<span class="badge red">مش مكتوبة</span>'}</td>` : ""}</tr>`).join("")}
+        ${showMoney ? `<tr class="total"><td colspan="4">قيمة المبيعات</td><td>${money(ps.sales)}</td></tr>` : ""}</tbody></table></div>` : '<p class="muted" style="margin:0">مفيش تعاقدات في الشهر ده.</p>'}
+      ${booked.length ? `<p class="small" style="margin:10px 0 0">📌 فيه <b>${booked.length}</b> عميل حجز ولسه ماتعاقدش: ${booked.map((b) => esc(b.clientName)).join("، ")}</p>` : ""}
     </div>
-    <div class="card"><h3>💰 العمولة على التعاقدات (${lines.length})</h3>
-      ${lines.length ? `<div class="table-wrap"><table class="t">
-        <thead><tr><th>العميل</th><th>تاريخ التعاقد</th><th>المشروع / الوحدة</th><th>النوع</th><th>العميل من</th><th>القيمة</th><th>النسبة</th><th>العمولة</th>${admin ? '<th class="no-print"></th>' : ""}</tr></thead>
-        <tbody>${lines.map((l) => `<tr><td>${esc(l.v.clientName)}</td><td>${fmtDate(l.v.contractDate || l.v.date)}</td><td>${esc([l.v.project, l.v.unit].filter(Boolean).join(" • "))}</td>
-          <td>${l.type}</td><td>${l.lead === "شخصي" ? '<span class="badge wine">شخصي</span>' : "الشركة"}</td><td>${money(l.v.price)}</td>
-          <td><b>${l.rate}‰</b><div class="muted small">${l.how}</div></td><td><b>${money(l.amount)}</b></td>
-          ${admin ? `<td class="no-print"><button class="btn sm ghost" data-ovr="${l.v.id}">تعديل النسبة</button></td>` : ""}</tr>`).join("")}
-          <tr class="total"><td colspan="5">الإجمالي</td><td>${money(lines.reduce((a, l) => a + (+l.v.price || 0), 0))}</td><td></td><td>${money(comm)}</td>${admin ? '<td class="no-print"></td>' : ""}</tr></tbody></table></div>
-        ${lines.some((l) => !+l.v.price) ? '<p class="badge red" style="display:block;margin-top:8px">فيه تعاقدات من غير قيمة الوحدة، فعمولتها هتطلع صفر. عدّل الزيارة واكتب القيمة.</p>' : ""}` : '<p class="muted" style="margin:0">مفيش تعاقدات في الشهر ده.</p>'}
-    </div>
-    <div class="card"><h3>➕➖ البونص والخصومات ${admin ? `<button class="btn sm gold no-print" id="addAdj" style="margin-inline-start:auto">${ICON.plus}إضافة</button>` : ""}</h3>
-      ${k.bonusLines.length ? `<div class="list" style="margin-bottom:8px">${k.bonusLines.map((b) => `<div class="adj bonus"><div><b>${esc(b.label)}</b><div class="muted small">بيتحسب لوحده من الـ KPI</div></div><div class="adj-amt">+ ${money(b.amount)}</div></div>`).join("")}</div>` : ""}
-      ${adj.length ? `<div class="list">${adj.sort((a, b) => (a.date || "").localeCompare(b.date || "")).map((a) => `<div class="adj ${a.type}"><div><b>${a.type === "bonus" ? "بونص" : "خصم"}: ${esc(a.reason || "")}</b><div class="muted small">${fmtDate(a.date)}</div></div>
-        <div class="adj-amt">${a.type === "bonus" ? "+" : "−"} ${money(a.amount)}</div>${admin ? `<button class="icon-x no-print" data-deladj="${a.id}" title="مسح">✕</button>` : ""}</div>`).join("")}</div>` : (k.bonusLines.length ? "" : '<p class="muted" style="margin:0">مفيش بونص ولا خصومات في الشهر ده.</p>')}
-    </div>
-    <div class="card"><h3>📊 تقييم الـ KPI</h3>${kpiBlock(k, true)}</div>`;
+    <div class="card"><h3>📋 الالتزام بالتقرير اليومي</h3>
+      <div class="auto-grid">
+        <div><b class="${missing.length ? "red-t" : ""}">${days.length - missing.length} / ${days.length}</b><span>أيام بعت فيها التقرير</span></div>
+        <div><b>${sumR("evening", "followupsDone")} / ${sumR("morning", "followups")}</b><span>المتابعات</span></div>
+        <div><b>${sumR("evening", "overdueDone")} / ${sumR("morning", "overdue")}</b><span>المتأخر اتعمل</span></div>
+        <div><b>${sumR("evening", "visitsDone")} / ${sumR("morning", "visits")}</b><span>الزيارات تمت</span></div>
+      </div>
+      ${missing.length ? `<p class="small" style="margin:8px 0 0">⚠️ أيام مابعتش فيها تقرير كامل: ${missing.map(fmtDate).join("، ")}</p>` : `<p class="small ok-t" style="margin:8px 0 0">✓ بعت التقرير كل أيام الشغل</p>`}
+    </div>`;
   $("#stMonth").onchange = (e) => { F.month = e.target.value; render(); };
-  if (!admin) return;
-  $("#addAdj").onclick = () => {
-    openModal(`<h3>إضافة بونص أو خصم لـ ${esc(u.name)}</h3>
-      <div class="field"><label>النوع</label><div class="seg" id="adjT"><button type="button" class="yes on" data-t="bonus">بونص</button><button type="button" class="no" data-t="deduction">خصم</button></div></div>
-      <div class="field"><label>المبلغ (ج.م)</label><input class="input ltr" id="adjA" type="number" min="0" inputmode="numeric"></div>
-      <div class="field"><label>السبب</label><input class="input" id="adjR" placeholder="مثلاً: بونص تارجت / خصم تأخير"></div>
-      <div class="field"><label>التاريخ</label><input class="input" id="adjD" type="date" value="${F.month === thisMonth() ? today() : F.month + "-01"}"></div>
-      <div class="row end"><button class="btn ghost" data-close>إلغاء</button><button class="btn gold" id="adjOk">حفظ</button></div>`);
-    let t = "bonus";
-    $("#adjT").querySelectorAll("button").forEach((b) => b.onclick = () => { t = b.dataset.t; $("#adjT").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); });
-    $("#adjOk").onclick = async () => {
-      const amount = +$("#adjA").value || 0; if (!amount) { toast("اكتب المبلغ", true); return; }
-      const date = $("#adjD").value || today();
-      try {
-        await addDoc(collection(db, "adjustments"), { salesId: uid, salesName: u.name, leaderId: u.leaderId || "", type: t, amount, reason: $("#adjR").value.trim(), date, month: date.slice(0, 7), createdBy: S.user.uid, createdAt: serverTimestamp() });
-        closeModal(); toast("اتضاف ✓"); render();
-      } catch (e) { toast(errMsg(e), true); }
-    };
-  };
-  v.querySelectorAll("[data-deladj]").forEach((b) => b.onclick = async () => {
-    if (!confirm("تمسح البند ده؟")) return;
-    try { await deleteDoc(doc(db, "adjustments", b.dataset.deladj)); toast("اتمسح"); render(); } catch (e) { toast(errMsg(e), true); }
-  });
-  v.querySelectorAll("[data-ovr]").forEach((b) => b.onclick = () => {
-    const x = S.visits.find((y) => y.id === b.dataset.ovr);
-    openModal(`<h3>نسبة عمولة بيعة ${esc(x.clientName)}</h3>
-      <p class="muted small" style="margin-top:0">اكتب النسبة في الألف (‰) زي 5 أو 6. سيبها فاضية عشان ترجع للحساب الأوتوماتيك.</p>
-      <div class="field"><label>النسبة ‰</label><input class="input ltr" id="ovr" type="number" min="0" step="0.5" value="${esc(x.commissionOverride ?? "")}"></div>
-      <div class="row end"><button class="btn ghost" data-close>إلغاء</button><button class="btn gold" id="ovrOk">حفظ</button></div>`);
-    $("#ovrOk").onclick = async () => {
-      const val = $("#ovr").value.trim();
-      try { await updateDoc(doc(db, "visits", x.id), { commissionOverride: val === "" ? null : +val }); closeModal(); toast("اتحفظت النسبة ✓"); render(); } catch (e) { toast(errMsg(e), true); }
-    };
-  });
 }
 
 // ============================ النسخة الاحتياطية ============================
@@ -1457,12 +1362,11 @@ async function doBackup() {
     toast("بجهّز النسخة...");
     const X = await loadXLSX();
     const yn = (b) => (b ? "نعم" : "لا");
-    const visits = S.visits.map((v) => ({ "تاريخ الزيارة": v.date, "العميل": v.clientName, "التليفون": v.phone, "المشروع": v.project, "المنطقة": v.area, "المصدر": v.source, "نزل الموقع": yn(v.siteVisit), "حجز": yn(v.booked), "تعاقد": yn(v.contracted), "تاريخ التعاقد": v.contractDate || "", "الوحدة": v.unit || "", "النوع": v.propertyType || "", "العميل من": v.leadType || "", "القيمة": +v.price || 0, "نسبة يدوي ‰": v.commissionOverride ?? "", "سبب عدم الحجز": v.lostReason || "", "المتابعة": v.followUp || "", "ملاحظات": v.notes || "", "السيلز الحالي": v.salesName, "السيلز اللي جابه": v.originalSalesName }));
+    const visits = S.visits.map((v) => ({ "تاريخ الزيارة": v.date, "العميل": v.clientName, "التليفون": v.phone, "المشروع": v.project, "المنطقة": v.area, "المصدر": v.source, "مقابلة في الشركة": yn(v.officeMeeting), "نزل الموقع": yn(v.siteVisit), "حجز": yn(v.booked), "تعاقد": yn(v.contracted), "تاريخ التعاقد": v.contractDate || "", "الوحدة": v.unit || "", "القيمة": +v.price || 0, "سبب عدم الحجز": v.lostReason || "", "المتابعة": v.followUp || "", "ملاحظات": v.notes || "", "السيلز الحالي": v.salesName, "السيلز اللي جابه": v.originalSalesName }));
     const daily = S.daily.map((r) => ({ "اليوم": r.date, "السيلز": r.salesName, "وقت الصبح": r.morning ? fmtTime(tsDate(r.morning.at)) : "", "متابعات النهارده": r.morning?.followups ?? "", "متابعات اتعملت": r.evening?.followupsDone ?? "", "متأخر": r.morning?.overdue ?? "", "متأخر اتعمل": r.evening?.overdueDone ?? "", "متأخر باقي": r.evening?.overdueNow ?? "", "زيارات متوقعة": r.morning?.visits ?? "", "زيارات تمت": r.evening?.visitsDone ?? "", "زيارات متسجلة": r.evening?.visitsRegistered ?? "", "مكالمات": r.evening?.calls ?? "", "أرقام جديدة": r.evening?.newNumbers ?? "", "زيارات اتحددت": r.evening?.scheduled ?? "", "إعلانات": r.evening?.ads ?? "", "وقت آخر اليوم": r.evening ? fmtTime(tsDate(r.evening.at)) : "", "ملاحظات": r.evening?.notes || "" }));
-    const adj = S.adjustments.map((a) => ({ "التاريخ": a.date, "السيلز": a.salesName, "النوع": a.type === "bonus" ? "بونص" : "خصم", "المبلغ": a.amount, "السبب": a.reason || "" }));
     const team = S.users.map((u) => ({ "الاسم": u.name, "الإيميل": u.email, "الموبايل": u.phone || "", "الدور": u.role === "admin" ? "مدير" : "سيلز", "الحالة": u.active ? "شغال" : "متوقف" }));
     const wb = X.utils.book_new();
-    [["الزيارات", visits], ["التقارير اليومية", daily], ["البونص والخصومات", adj], ["الفريق", team]].forEach(([n, rows]) => {
+    [["الزيارات", visits], ["التقارير اليومية", daily], ["الفريق", team]].forEach(([n, rows]) => {
       const ws = X.utils.json_to_sheet(rows.length ? rows : [{ "-": "مفيش بيانات" }]); ws["!views"] = [{ RTL: true }]; X.utils.book_append_sheet(wb, ws, n);
     });
     X.writeFile(wb, `نسخة احتياطية - خطوة جروب سيلز - ${today()}.xlsx`);
