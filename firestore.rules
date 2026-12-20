@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function ownerEmail() { return signedIn() && request.auth.token.email == 'karimmohab5@gmail.com'; }
+    function profile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function hasProfile() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function isActive() { return hasProfile() && profile().active == true; }
+    function isAdmin() { return isActive() && profile().role == 'admin'; }
+
+    // المستخدمين: كل واحد يقرا ملفه، والمدير يقرا ويعدل الكل
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if isAdmin()
+        || (ownerEmail() && request.auth.uid == uid && request.resource.data.role == 'admin');
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    // الزيارات: السيلز يشوف ويعدل زياراته بس، والمدير يشوف الكل. محدش يمسح غير المدير
+    match /visits/{id} {
+      allow read: if isAdmin() || (isActive() && resource.data.salesId == request.auth.uid);
+      allow create: if isAdmin()
+        || (isActive()
+            && request.resource.data.salesId == request.auth.uid
+            && request.resource.data.originalSalesId == request.auth.uid);
+      allow update: if isAdmin()
+        || (isActive()
+            && resource.data.salesId == request.auth.uid
+            && request.resource.data.salesId == resource.data.salesId
+            && request.resource.data.originalSalesId == resource.data.originalSalesId);
+      allow delete: if isAdmin();
+    }
+
+    // الإعدادات: الكل يقرا، المدير بس يعدل
+    match /settings/{id} {
+      allow read: if isActive();
+      allow write: if isAdmin();
+    }
+  }
+}
