@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>شرح الأبلكيشن | خطوة جروب سيلز</title>
+<link rel="icon" href="img/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--maroon:#3A0A14;--wine:#5C1526;--gold:#C9A24A;--gold2:#E2C67E;--cream:#FBF6EC;--bg:#F5EFE4;--ink:#2B1B1F;--muted:#7D6B62;--line:#E8DCC8}
+*{box-sizing:border-box} body{margin:0;font-family:'Cairo',Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.7}
+header{background:linear-gradient(135deg,var(--maroon),var(--wine));color:#fff;text-align:center;padding:26px 16px 0;border-bottom:3px solid var(--gold)}
+header img{width:120px} header h1{color:var(--gold);margin:6px 0 2px;font-size:26px} header p{color:#e9dcca;margin:0 0 16px}
+.tabs{display:flex;justify-content:center;gap:6px;flex-wrap:wrap}
+.tabs a{color:#e9dcca;text-decoration:none;padding:10px 18px;border-radius:14px 14px 0 0;font-weight:700}
+.tabs a.on{background:var(--bg);color:var(--maroon)}
+main{max-width:980px;margin:0 auto;padding:20px 14px 60px}
+section{display:none} section.on{display:block}
+.intro{background:#fff;border-radius:16px;padding:16px 18px;border:1px solid #efe5d3;margin-bottom:18px;box-shadow:0 4px 18px rgba(58,10,20,.08)}
+.intro b{color:var(--wine)}
+.step{display:grid;grid-template-columns:52px 1fr;gap:4px 14px;background:#fff;border-radius:18px;padding:18px;margin-bottom:18px;border:1px solid #efe5d3;box-shadow:0 4px 18px rgba(58,10,20,.08);break-inside:avoid}
+.num{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,var(--gold),#a9832f);color:var(--maroon);font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center}
+.step h3{margin:6px 0 6px;color:var(--maroon);font-size:19px}
+.step ul{margin:0;padding-inline-start:20px} .step li{margin-bottom:6px} .step li b{color:var(--wine)}
+.pics{grid-column:1/-1;display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+.phone{width:250px;border-radius:24px;padding:7px;background:#1d0a0f;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.phone img{width:100%;display:block;border-radius:18px}
+@media(min-width:760px){.step{grid-template-columns:52px 1fr 270px} .pics{grid-column:auto;grid-row:1/span 2;margin:0} .pics.n2,.pics.n3{grid-column:1/-1;grid-row:auto}}
+.tips{background:#fff7e0;border:1.5px solid var(--gold);border-radius:16px;padding:14px 18px}
+.tips h3{margin:0 0 6px;color:var(--maroon)}
+.routine{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.routine div{background:#fff;border-radius:14px;padding:12px 16px;border-top:4px solid var(--gold)}
+.routine h4{margin:0 0 4px;color:var(--wine)} .routine ul{margin:0;padding-inline-start:18px}
+.open{display:inline-block;margin-top:6px;background:linear-gradient(135deg,var(--gold),#b38c37);color:var(--maroon);padding:10px 20px;border-radius:12px;font-weight:800;text-decoration:none}
+.print-btn{background:var(--wine);color:#fff;border:none;padding:9px 16px;border-radius:10px;font-family:inherit;font-weight:700;cursor:pointer;float:left}
+@media print{
+  @page{size:A4;margin:10mm} body{background:#fff} .tabs,.print-btn,.open{display:none!important}
+  header{-webkit-print-color-adjust:exact;print-color-adjust:exact;padding-bottom:14px}
+  .step{box-shadow:none;display:flex;flex-wrap:wrap;gap:6px 14px;page-break-inside:avoid;break-inside:avoid}
+  .step .num{flex:0 0 40px;height:40px} .step .body{flex:1 1 300px}
+  .pics{flex:0 0 auto;margin:0;gap:10px} .pics.n2,.pics.n3{flex:1 1 100%;justify-content:center}
+  .phone{width:190px;padding:5px;border-radius:18px;-webkit-print-color-adjust:exact;print-color-adjust:exact} .phone img{border-radius:14px}
+  .num,.tips,.routine div{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style></head><body>
+<header><img src="img/logo.png" alt="خطوة جروب"><h1>شرح نظام السيلز</h1><p>خطوة بخطوة بالصور</p>
+<nav class="tabs"><a href="#sales" data-t="sales">👤 للسيلز</a><a href="#leader" data-t="leader">👥 للتيم ليدر</a><a href="#manager" data-t="manager">👑 للمدير</a></nav></header>
+<main>
+<section id="t-sales">
+  <div class="intro"><button class="print-btn" onclick="print()">🖨️ طباعة / PDF</button>أهلاً بيك في <b>نظام السيلز بتاع خطوة جروب</b> 👋<br>من هنا هتسجل زياراتك، وتتابع عملاءك، وتبعت تقريرك اليومي، وتشوف عمولتك وتقييمك. كل حاجة بتتحفظ لوحدها أول بأول.<br><a class="open" href="./">افتح الأبلكيشن</a></div>
+  <article class="step"><div class="num">1</div><div class="body"><h3>ادخل الأبلكيشن وثبّته على موبايلك</h3>
+          <ul><li>افتح اللينك اللي المدير بعتهولك.</li><li>أول مرة هيوصلك <b>إيميل</b> فيه رابط تعمل منه الباسورد بتاعك. لو مالقيتهوش، دوّر في الـ Spam.</li><li>اكتب إيميلك والباسورد ودوس <b>دخول</b>. ولو نسيت الباسورد، اكتب إيميلك ودوس <b>«نسيت الباسورد؟»</b>.</li><li><b>ثبّته زي أي أبلكيشن:</b> على أندرويد افتح اللينك من Chrome، وبعدين ⋮ ثم <b>Install app</b> أو <b>Add to Home screen</b>. وعلى آيفون افتح اللينك من Safari، وبعدين زرار المشاركة ثم <b>Add to Home Screen</b>.</li></ul></div><div class="pics n1"><div class="phone"><img src="guide/s01_login.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">2</div><div class="body"><h3>الصفحة الرئيسية</h3>
+          <ul><li>فوق هتلاقي تنبيه لو لسه مابعتش <b>تقرير الصبح</b>.</li><li><b>🎯 التارجت بتاعك:</b> بيوريك وصلت لفين من تارجت الشهر.</li><li>تحته أرقام شهرك: زياراتك، ونزلوا الموقع، والحجز، والتعاقد، وعمولتك.</li><li>الزرار الدهبي <b>➕</b> اللي تحت في النص، ده اللي بتسجّل بيه أي زيارة جديدة.</li></ul></div><div class="pics n1"><div class="phone"><img src="guide/s02_home.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">3</div><div class="body"><h3>☀️ تقرير الصبح (أول ما توصل)</h3>
+          <ul><li>دوس <b>«تقريري»</b> تحت، واكتب: عندك كام <b>متابعة</b> النهارده، وكام <b>متأخر</b>، وكام <b>زيارة</b> جايالك.</li><li>دوس <b>«ابعت تقرير الصبح»</b>.</li><li>⚠️ بعد ما تبعته <b>بيتقفل ومش هتقدر تعدّله</b>، فاتأكد من الأرقام الأول.</li><li>وقت التقرير بيتسجل لوحده. لو بعته بعد ميعاد الشغل، بيتحسب تأخير في تقييمك.</li></ul></div><div class="pics n1"><div class="phone"><img src="guide/s03_morning.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">4</div><div class="body"><h3>➕ تسجيل زيارة جديدة</h3>
+          <ul><li>دوس الزرار الدهبي <b>➕</b>.</li><li>اكتب اسم العميل ورقم تليفونه (لازم)، والمشروع والمنطقة.</li><li>اختار <b>مصدر العميل</b> (فيسبوك، ترشيح...).</li><li>حط <b>ميعاد المتابعة</b>: الأبلكيشن هيفكّرك بيه في اليوم ده.</li><li>لو الرقم متسجل عندك قبل كده، الأبلكيشن هينبهك.</li></ul></div><div class="pics n1"><div class="phone"><img src="guide/s04_visit_form.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">5</div><div class="body"><h3>العميل ماحجزش؟ اختار السبب</h3>
+          <ul><li>اختار <b>نزل الموقع</b> نعم أو لا.</li><li>لو <b>حجز = لا</b>، هتظهر لك أسباب، اختار السبب الحقيقي.</li><li>الأسباب دي بتساعد الإدارة تعرف إيه اللي مضيّع عملاء، فاختارها بأمانة.</li></ul></div><div class="pics n1"><div class="phone"><img src="guide/s05_visit_lost.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">6</div><div class="body"><h3>العميل حجز أو تعاقد</h3>
+          <ul><li>لو اخترت <b>حجز = نعم</b> أو <b>تعاقد = نعم</b>، اكتب <b>الوحدة</b> و<b>قيمتها</b>.</li><li>اختار النوع (<b>سكني</b> أو <b>تجاري</b>)، والعميل <b>عميل الشركة</b> ولا <b>عميل شخصي جبته بنفسك</b>.</li><li>💰 <b>عمولتك بتتحسب من قيمة الوحدة</b>، فاكتبها صح.</li><li>اختيار «تعاقد» بيعلّم «حجز» و«نزل الموقع» لوحده. وفي الآخر دوس <b>حفظ الزيارة</b>.</li></ul></div><div class="pics n1"><div class="phone"><img src="guide/s06_visit_booked.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">7</div><div class="body"><h3>📋 زياراتي</h3>
+          <ul><li>دوس <b>«زياراتي»</b> تحت.</li><li>اختار <b>الشهر</b> من فوق، وتقدر تشوف أي شهر فات.</li><li>دوّر بالاسم أو التليفون، أو اختار: نزل الموقع، أو حجز، أو تعاقد، أو متابعة.</li><li>دوس على أي زيارة عشان <b>تعدّلها</b>، أو دوس رقم التليفون عشان تكلّم العميل على طول.</li><li>زرار <b>طباعة</b> بيطبع لك شيت زياراتك.</li></ul></div><div class="pics n1"><div class="phone"><img src="guide/s07_visits.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">8</div><div class="body"><h3>🔔 المتابعات</h3>
+          <ul><li>من الرئيسية دوس <b>«المتابعات»</b>.</li><li>هتلاقي متابعات <b>النهارده والمتأخرة</b> بالأحمر.</li><li>بعد ما تكلّم العميل دوس <b>«تمت المتابعة ✓»</b> وحط ميعاد المتابعة الجاية لو فيه.</li></ul></div><div class="pics n1"><div class="phone"><img src="guide/s08_followups.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">9</div><div class="body"><h3>💬 رسايل العملاء</h3>
+          <ul><li>من الرئيسية دوس <b>«رسايل العملاء»</b>.</li><li>العملاء متقسمين: <b>محتاجين تواصل</b>، و<b>نزلوا زيارة</b>، و<b>حجزوا</b>، و<b>تعاقدوا</b>.</li><li>دوس <b>«ابعت رسالة واتساب»</b> وهيفتح لك واتساب والرسالة جاهزة باسم العميل والمشروع واسمك. دوس إرسال بس.</li><li>الأبلكيشن بيفتكر آخر مرة بعتّ فيها لكل عميل، ويفكّرك تتواصل معاه تاني.</li></ul></div><div class="pics n1"><div class="phone"><img src="guide/s09_messages.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">10</div><div class="body"><h3>🌙 تقرير آخر اليوم</h3>
+          <ul><li>دوس <b>«تقريري»</b> قبل ما تمشي.</li><li>اكتب عملت كام <b>متابعة</b> من الصبح، وكام <b>متأخر</b> اتعمل، و<b>المتأخر عندك كام دلوقتي</b>، و<b>زيارات تمت</b>.</li><li>جنب الزيارات هتلاقي عدد الزيارات <b>المتسجلة فعلاً</b>. لازم يبقى زي اللي كتبته.</li><li>اكتب كام <b>رقم جديد نزلك وكلّمته</b>، والمكالمات، والزيارات اللي حددتها، والإعلانات.</li><li>لو فيه حاجة ماخلصتش، اكتب السبب في الملاحظات، ودوس <b>«ابعت تقرير آخر اليوم»</b>.</li></ul></div><div class="pics n2"><div class="phone"><img src="guide/s10_evening.jpg" alt=""></div><div class="phone"><img src="guide/s11_evening2.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">11</div><div class="body"><h3>💰 حسابي</h3>
+          <ul><li>دوس <b>«حسابي»</b> تحت.</li><li>هتلاقي <b>عمولتك</b> بيعة بيعة، والنسبة اللي اتحسبت بيها.</li><li>و<b>البونص</b> (ومنه بونص الـ KPI اللي بيتحسب لوحده)، و<b>الخصومات</b>، و<b>الصافي المستحق</b>.</li><li>وتحتهم <b>تقييم الـ KPI</b> بتاعك: كل بند وصلت فيه لفين، وإيه اللي محتاج تشتغل عليه.</li></ul></div><div class="pics n1"><div class="phone"><img src="guide/s12_account.jpg" alt=""></div></div></article>
+  <div class="tips"><h3>💡 نصايح مهمة</h3><ul><li>سجّل الزيارة <b>في نفس اليوم</b>، وماتأجلهاش.</li><li>اكتب رقم التليفون <b>صح</b>، لأنه هو اللي بيتبعت عليه الواتساب.</li><li>ماتسيبش متابعات <b>متأخرة</b>. دي أول حاجة المدير بيشوفها.</li><li>تقرير الصبح وآخر اليوم <b>كل يوم</b>، وده جزء من تقييمك.</li><li>انت بتشوف عملاءك انت بس، وزمايلك مش بيشوفوا عملاءك.</li></ul></div>
+</section>
+<section id="t-leader">
+  <div class="intro"><button class="print-btn" onclick="print()">🖨️ طباعة / PDF</button>لو انت <b>تيم ليدر</b> أو <b>مدير مبيعات</b>، الصفحة دي بتشرح اللي بتشوفه. ولو انت كمان بتبيع، اقرا <a href="#sales">شرح السيلز</a>، لأنك بتسجل زياراتك وتبعت تقريرك بنفس الطريقة.</div>
+  <article class="step"><div class="num">1</div><div class="body"><h3>التيم ليدر / مدير المبيعات</h3>
+          <ul><li>بتشوف شغل <b>السيلز اللي تبعك</b> (أو كل السيلز، حسب الصلاحية اللي المدير اداهالك).</li><li><b>التقارير:</b> أداء كل واحد في الشهر اللي تختاره.</li><li><b>الزيارات:</b> زيارات فريقك، وتقدر تفلتر بالسيلز.</li><li><b>اليومي:</b> تقارير الصبح وآخر اليوم لفريقك، ومين ماخلّصش. ولو انت كمان بتبيع، دوس <b>«تقريري أنا»</b> عشان تبعت تقريرك.</li><li><b>KPI:</b> ترتيب وتقييم فريقك.</li><li>الحاجات اللي بتظهر لك (الفلوس، التعديل، المسح، التصحيح، التقييم، الطباعة) <b>المدير هو اللي بيحددها</b>. لو محتاج صلاحية، اطلبها منه.</li></ul></div><div class="pics n1"><div class="phone"><img src="guide/l01_reports.jpg" alt=""></div></div></article>
+</section>
+<section id="t-manager">
+  <div class="intro"><button class="print-btn" onclick="print()">🖨️ طباعة / PDF</button>الشرح ده للـ <b>مدير الكامل</b> (انت وشريكك). عندك كل الصلاحيات: التقارير، والحسابات، والصلاحيات، والإعدادات، والعمولات، والبونص والخصومات.<br>كل حاجة بتتغير في الشغل (المشاريع، ونسب العمولة، وبنود الـ KPI...) <b>بتتعدل من الإعدادات</b> من غير أي تعديل في البرنامج.</div>
+  <article class="step"><div class="num">1</div><div class="body"><h3>📊 التقارير (أول صفحة)</h3>
+          <ul><li>اختار <b>الشهر</b> من القايمة، أو «كل الشهور».</li><li>فوق: أرقام الفريق كله وقيمة التعاقدات والعمولات.</li><li>تحت: <b>أداء كل سيلز</b>، والتارجت، والمتابعات المتأخرة، و<b>⭐ أكتر واحد عمل تعاقدات</b>.</li><li>وتحتهم: <b>ليه العملاء ماحجزوش</b> بالنسب، و<b>العملاء المتسجلين عند أكتر من سيلز</b>.</li><li><b>طباعة</b> و<b>Excel</b> من فوق. وكل شهر هيظهر لك تنبيه <b>💾 خد نسخة احتياطية</b>: دوس عليه هتنزل لك نسخة Excel فيها كل حاجة.</li></ul></div><div class="pics n2"><div class="phone"><img src="guide/m01_reports.jpg" alt=""></div><div class="phone"><img src="guide/m02_table.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">2</div><div class="body"><h3>👥 إضافة حساب جديد</h3>
+          <ul><li>دوس <b>«الفريق»</b> تحت، وبعدين <b>«إضافة حساب»</b>.</li><li>اكتب الاسم والإيميل، واختار <b>القالب</b>: سيلز، أو تيم ليدر، أو مدير مبيعات، أو مدير كامل.</li><li>هيوصله إيميل يعمل منه الباسورد بنفسه. وتقدر تبعتهوله تاني من <b>«ابعت رابط الباسورد»</b>.</li><li>⚠️ <b>مدير كامل</b> للشريك بس، لأنه بيشوف ويعدّل كل حاجة زيك.</li></ul></div><div class="pics n2"><div class="phone"><img src="guide/m03_team.jpg" alt=""></div><div class="phone"><img src="guide/m04_adduser.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">3</div><div class="body"><h3>🔑 الصلاحيات</h3>
+          <ul><li>جنب أي حساب دوس <b>«الصلاحيات»</b>.</li><li><b>يشوف شغل مين؟</b> شغله بس، أو فريقه (السيلز اللي تبعه)، أو كل السيلز.</li><li>شغّل أو اقفل أي صلاحية بالزرار: التقارير اليومية، والـ KPI، والفلوس، والتعديل، والمسح، والتصحيح، والتقييم، والطباعة.</li><li><b>«تبع مين؟»</b> بتحدد التيم ليدر بتاع كل سيلز.</li><li>الحسابات والصلاحيات والإعدادات والبونص والخصم: <b>المدير الكامل بس</b>، مهما كانت صلاحيات الباقي.</li></ul></div><div class="pics n1"><div class="phone"><img src="guide/m05_perms.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">4</div><div class="body"><h3>🎯 التارجت</h3>
+          <ul><li>جنب أي سيلز دوس <b>«التارجت»</b>.</li><li>حدد تارجت الشهر: زيارات، وتعاقدات، وقيمة مبيعات، ومكالمات، وأرقام جديدة، وزيارات يحددها.</li><li>السيلز بيشوف التارجت بتاعه في الرئيسية، وبيدخل في الـ KPI.</li></ul></div><div class="pics n1"><div class="phone"><img src="guide/m06_target.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">5</div><div class="body"><h3>🚪 لما سيلز يمشي</h3>
+          <ul><li><b>١)</b> دوس <b>«نقل عملاؤه لسيلز تاني»</b>، واختار السيلز الجديد.</li><li><b>٢)</b> دوس <b>«إيقاف الحساب»</b> فمايقدرش يدخل تاني.</li><li>مفيش أي حاجة بتتمسح، وشغله القديم بيفضل محسوب باسمه في التقارير.</li></ul></div><div class="pics n1"><div class="phone"><img src="guide/m07_move.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">6</div><div class="body"><h3>⚙️ الإعدادات</h3>
+          <ul><li>من <b>التقارير</b> دوس <b>«الإعدادات»</b>.</li><li><b>القوائم:</b> المشاريع، والمناطق، ومصادر العملاء، وأسباب عدم الحجز. كل اسم في سطر.</li><li><b>الرسايل الجاهزة</b> للعملاء، وكل كام يوم نفكّر السيلز يتواصل.</li><li><b>العمولة بالألف:</b> أول بيعة، والزيادة كل بيعة، والحد الأقصى، والعميل الشخصي، لسكني وتجاري.</li><li><b>الـ KPI:</b> وزن كل بند، و<b>بونص</b> لو حقق نسبة معينة (0 = للتقييم بس). و<b>«إضافة بند جديد»</b> لأي بند تقيّمه بنفسك. وكمان بونص على التقييم الكلي، وميعاد الشغل، وأيام الإجازة.</li><li>متنساش تدوس <b>«حفظ الإعدادات»</b> في الآخر.</li></ul></div><div class="pics n3"><div class="phone"><img src="guide/m08_settings_lists.jpg" alt=""></div><div class="phone"><img src="guide/m09_settings_comm.jpg" alt=""></div><div class="phone"><img src="guide/m10_settings_kpi.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">7</div><div class="body"><h3>📋 كل الزيارات وطباعة الشيت</h3>
+          <ul><li>دوس <b>«الزيارات»</b> تحت.</li><li>اختار الشهر والسيلز، ودوّر بالاسم أو التليفون، أو فلتر بنزل الموقع أو الحجز أو التعاقد.</li><li><b>طباعة</b>: بتطبع شيت الزيارات باللوجو على حسب الفلاتر اللي اخترتها. و<b>Excel</b> بيحمّلها.</li><li>دوس على أي زيارة عشان تعدّلها أو تمسحها.</li></ul></div><div class="pics n1"><div class="phone"><img src="guide/m11_visits.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">8</div><div class="body"><h3>🗓️ التقارير اليومية</h3>
+          <ul><li>دوس <b>«اليومي»</b> تحت، واختار اليوم.</li><li>الجدول بيوريك لكل سيلز اللي اتعمل من اللي كان مكتوب الصبح، زي «62 / 80 متابعة».</li><li>تحته كل سيلز وجنبه <b>بالأحمر</b> اللي ماخلّصهوش: مابعتش، أو بعت متأخر، أو المتأخر ماقلّش، أو الزيارات أقل من المتسجل.</li><li><b>✏️ تصحيح التقرير:</b> لو سيلز غلط في رقم، حتى في تقرير الصبح المقفول.</li><li>وتحت خالص: <b>ملخص الشهر</b> لكل سيلز، ومنه إجمالي الأرقام الجديدة.</li></ul></div><div class="pics n2"><div class="phone"><img src="guide/m12_daily.jpg" alt=""></div><div class="phone"><img src="guide/m13_daily_cards.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">9</div><div class="body"><h3>📊 الـ KPI والتقييم</h3>
+          <ul><li>من التقارير دوس <b>«KPI»</b>.</li><li>ترتيب الفريق، وتقييم كل واحد من 100، وبونص الـ KPI اللي استحقه.</li><li>البنود اللي انت ضفتها (زي التعامل مع العملاء)، بتقيّم فيها كل سيلز من 100 وتدوس <b>«حفظ التقييم»</b>.</li></ul></div><div class="pics n2"><div class="phone"><img src="guide/m14_kpi.jpg" alt=""></div><div class="phone"><img src="guide/m15_kpi_rate.jpg" alt=""></div></div></article>
+<article class="step"><div class="num">10</div><div class="body"><h3>💰 كشف الحساب والبونص والخصم</h3>
+          <ul><li>من الفريق، دوس <b>«كشف الحساب»</b> جنب أي سيلز.</li><li>العمولة بيعة بيعة، وبونص الـ KPI، والبونص والخصومات، و<b>الصافي المستحق</b>.</li><li><b>«إضافة»</b>: بونص أو خصم بالمبلغ والسبب.</li><li><b>«تعديل النسبة»</b>: لو عايز تحط نسبة مختلفة لبيعة معينة (مثلاً 5 أو 6 في الألف).</li><li>الكشف بيتطبع، والسيلز بيشوف نفس الكشف بتاعه من «حسابي».</li></ul></div><div class="pics n2"><div class="phone"><img src="guide/m16_statement.jpg" alt=""></div><div class="phone"><img src="guide/m17_statement_adj.jpg" alt=""></div></div></article>
+  <div class="tips"><h3>🗓️ روتين المدير</h3><div class="routine"><div><h4>كل يوم</h4><ul><li>الصبح: بص على «اليومي» واتأكد إن الكل بعت تقرير الصبح.</li><li>آخر اليوم: شوف مين ماخلّصش متابعاته أو متأخراته.</li></ul></div><div><h4>كل أسبوع</h4><ul><li>التقارير: مين متأخر عن التارجت؟</li><li>العملاء المتسجلين عند أكتر من سيلز.</li></ul></div><div><h4>آخر كل شهر</h4><ul><li>قيّم البنود الإضافية في الـ KPI.</li><li>ضيف البونص والخصومات، واطبع كشف حساب كل سيلز.</li><li>خد النسخة الاحتياطية 💾.</li></ul></div></div></div>
+</section>
+</main>
+<script>
+function show(){const t=(location.hash||"#sales").slice(1);const k=["sales","leader","manager"].includes(t)?t:"sales";
+document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id==="t-"+k));
+document.querySelectorAll(".tabs a").forEach(a=>a.classList.toggle("on",a.dataset.t===k));window.scrollTo(0,0);}
+addEventListener("hashchange",show);show();
+</script>
+</body></html>

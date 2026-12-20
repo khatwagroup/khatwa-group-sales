@@ -8,35 +8,72 @@ service cloud.firestore {
     function hasProfile() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
     function isActive() { return hasProfile() && profile().active == true; }
     function isAdmin() { return isActive() && profile().role == 'admin'; }
+    function perms() { return profile().get('perms', {}); }
+    function scope() { return perms().get('scope', profile().role == 'leader' ? 'team' : (profile().role == 'manager' ? 'all' : 'own')); }
+    function can(p) { return isActive() && perms().get(p, false) == true; }
+    function myLeader() { return profile().get('leaderId', ''); }
+    function mine() { return isActive() && resource.data.salesId == request.auth.uid; }
+    // البيانات اللي في نطاقه (فريقه أو كل السيلز) حسب الصلاحية اللي المدير حددها
+    function inScope() { return isActive() && (scope() == 'all' || (scope() == 'team' && resource.data.get('leaderId', '') == request.auth.uid)); }
+    function newInScope() { return isActive() && (scope() == 'all' || (scope() == 'team' && request.resource.data.get('leaderId', '') == request.auth.uid)); }
+    function same(f) { return request.resource.data.get(f, null) == resource.data.get(f, null); }
 
-    // المستخدمين: كل واحد يقرا ملفه، والمدير يقرا ويعدل الكل
+    // المدير الكامل (انت والشريك): كل حاجة، وأي حاجة هتتضاف بعدين
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
+
+    // الحسابات: الحسابات والصلاحيات بيعدّلها المدير الكامل بس
     match /users/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
-      allow create: if isAdmin()
-        || (ownerEmail() && request.auth.uid == uid && request.resource.data.role == 'admin');
-      allow update: if isAdmin();
-      allow delete: if false;
+      allow read: if signedIn() && (request.auth.uid == uid || inScope());
+      allow create: if ownerEmail() && request.auth.uid == uid && request.resource.data.role == 'admin';
     }
 
-    // الزيارات: السيلز يشوف ويعدل زياراته بس، والمدير يشوف الكل. محدش يمسح غير المدير
+    // الزيارات
     match /visits/{id} {
-      allow read: if isAdmin() || (isActive() && resource.data.salesId == request.auth.uid);
-      allow create: if isAdmin()
-        || (isActive()
-            && request.resource.data.salesId == request.auth.uid
-            && request.resource.data.originalSalesId == request.auth.uid);
-      allow update: if isAdmin()
-        || (isActive()
-            && resource.data.salesId == request.auth.uid
-            && request.resource.data.salesId == resource.data.salesId
-            && request.resource.data.originalSalesId == resource.data.originalSalesId);
-      allow delete: if isAdmin();
+      allow read: if mine() || inScope();
+      allow create: if isActive()
+        && request.resource.data.salesId == request.auth.uid
+        && request.resource.data.originalSalesId == request.auth.uid
+        && request.resource.data.get('commissionOverride', null) == null
+        && request.resource.data.get('leaderId', '') == myLeader();
+      allow update: if (mine() || (can('editVisits') && inScope()))
+        && same('salesId') && same('originalSalesId') && same('commissionOverride') && same('leaderId');
+      allow delete: if can('deleteVisits') && (mine() || inScope());
     }
 
-    // الإعدادات: الكل يقرا، المدير بس يعدل
-    match /settings/{id} {
-      allow read: if isActive();
-      allow write: if isAdmin();
+    // التقارير اليومية: وقتها من السيرفر، وتقرير الصبح بيتقفل بعد ما يتبعت
+    function stampOk(part) {
+      return !(part in request.resource.data)
+        || request.resource.data[part].at == request.time
+        || (resource != null && part in resource.data && request.resource.data[part].at == resource.data[part].at);
     }
+    match /daily/{id} {
+      allow read: if mine() || (can('daily') && inScope());
+      allow create, update: if isActive()
+        && request.resource.data.salesId == request.auth.uid
+        && id == request.auth.uid + '_' + request.resource.data.date
+        && request.resource.data.get('leaderId', '') == myLeader()
+        && stampOk('morning') && stampOk('evening')
+        && (resource == null || !('morning' in resource.data) || request.resource.data.morning == resource.data.morning);
+      // تصحيح التقارير لمين عنده الصلاحية
+      allow create: if can('fixReports') && newInScope() && request.resource.data.salesId != request.auth.uid;
+      allow update: if can('fixReports') && inScope() && newInScope() && same('salesId') && request.resource.data.salesId != request.auth.uid;
+    }
+
+    // البونص والخصومات (المدير الكامل بس بيكتبها)
+    match /adjustments/{id} {
+      allow read: if mine() || (can('money') && inScope());
+    }
+
+    // تقييمات الـ KPI الإضافية
+    match /kpiRatings/{id} {
+      allow read: if mine() || (can('kpi') && inScope());
+      allow create: if can('rateKpi') && newInScope() && request.resource.data.salesId != request.auth.uid;
+      allow update: if can('rateKpi') && inScope() && newInScope() && same('salesId') && request.resource.data.salesId != request.auth.uid;
+    }
+
+    // الإعدادات: الكل يقرا، والمدير الكامل بس يعدّل
+    match /settings/{id} { allow read: if isActive(); }
   }
 }
