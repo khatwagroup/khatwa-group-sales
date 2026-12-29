@@ -9,7 +9,7 @@ service cloud.firestore {
     function isActive() { return hasProfile() && profile().active == true; }
     function isAdmin() { return isActive() && profile().role == 'admin'; }
     function perms() { return profile().get('perms', {}); }
-    function scope() { return perms().get('scope', profile().role == 'leader' ? 'team' : (profile().role == 'manager' ? 'all' : 'own')); }
+    function scope() { return perms().get('scope', profile().role in ['leader', 'supervisor'] ? 'team' : (profile().role in ['manager', 'ceo', 'chairman'] ? 'all' : 'own')); }
     function can(p) { return isActive() && perms().get(p, false) == true; }
     function myLeader() { return profile().get('leaderId', ''); }
     function mine() { return isActive() && resource.data.salesId == request.auth.uid; }
@@ -71,6 +71,30 @@ service cloud.firestore {
       allow read: if mine() || (can('kpi') && inScope());
       allow create: if can('rateKpi') && newInScope() && request.resource.data.salesId != request.auth.uid;
       allow update: if can('rateKpi') && inScope() && newInScope() && same('salesId') && request.resource.data.salesId != request.auth.uid;
+    }
+
+    // عملاء مستنيين عرض (ميزانيتهم أقل من المشاريع الحالية)
+    match /leads/{id} {
+      allow read: if mine() || inScope();
+      allow create: if isActive() && request.resource.data.salesId == request.auth.uid && request.resource.data.get('leaderId', '') == myLeader();
+      allow update: if (mine() || (can('editVisits') && inScope())) && same('salesId') && same('leaderId');
+      allow delete: if mine() || (can('deleteVisits') && inScope());
+    }
+
+    // التاسكات: اللي عنده صلاحية يبعت لحد في نطاقه، واللي اتبعتله يعلّم «خلصته» بس
+    match /tasks/{id} {
+      allow read: if mine() || (isActive() && resource.data.createdBy == request.auth.uid) || inScope();
+      allow create: if can('tasks') && request.resource.data.createdBy == request.auth.uid
+        && (scope() == 'all' || request.resource.data.get('leaderId', '') == request.auth.uid);
+      allow update: if (mine() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt', 'doneNote']))
+        || (isActive() && resource.data.createdBy == request.auth.uid && same('createdBy'));
+      allow delete: if isActive() && resource.data.createdBy == request.auth.uid;
+    }
+
+    // أجهزة التنبيهات: كل واحد يسجّل جهازه بس
+    match /pushTokens/{id} {
+      allow create, update: if isActive() && request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
     // الإعدادات: الكل يقرا، والمدير الكامل بس يعدّل

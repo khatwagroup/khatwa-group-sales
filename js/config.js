@@ -13,3 +13,7 @@ export const firebaseConfig = {
 export const OWNER_EMAILS = ["karimmohab5@gmail.com"];
 
 export const COMPANY = "خطوة جروب";
+
+// مفتاح التنبيهات (Web Push) من Firebase ← Project settings ← Cloud Messaging ← Web Push certificates
+// لو فاضي، التنبيهات مش هتشتغل وباقي الأبلكيشن شغال عادي
+export const VAPID_KEY = "";
