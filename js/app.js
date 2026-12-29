@@ -397,6 +397,16 @@ function targetBars(k) {
   return items.map((i) => `<div class="tbar"><div class="tbar-top"><b>${i.label}${i.hit ? " ✓" : ""}</b><span>${i.got} من ${i.tgt} <b class="${i.hit ? "ok" : ""}">${i.p}%</b></span></div>
       <div class="tbar-track"><div class="tbar-fill ${i.hit ? "done" : i.p >= 60 ? "mid" : ""}" style="width:${Math.min(100, i.p)}%"></div></div></div>`).join("");
 }
+// حجز لسه ماتعاقدش وميعاد التعاقد المتوقع قرّب (خلال 3 أيام) أو عدّى
+const bookingDue = (v) => v.booked && !v.contracted && v.expectedContract && v.expectedContract <= addDays(3);
+const bookingLate = (v) => bookingDue(v) && v.expectedContract < today();
+function bookingCard(v) {
+  const late = bookingLate(v), tod = v.expectedContract === today();
+  return `<div class="client book ${late ? "late" : ""}" data-edit="${v.id}">
+    <div><div class="nm">${esc(v.clientName)}</div><div class="meta">${esc(v.project || "—")}${v.unit ? " • " + esc(v.unit) : ""}${seesTeam() ? " • " + esc(v.salesName || "") : ""}</div></div>
+    <div class="side-col"><span class="badge ${late ? "red" : tod ? "amber" : "blue"}">${late ? "التعاقد اتأخر من " + fmtDate(v.expectedContract) : tod ? "التعاقد النهارده" : "التعاقد " + fmtDate(v.expectedContract)}</span>${+v.deposit && (seesMoney() || v.salesId === S.user.uid) ? `<span class="muted small">حجز ${money(v.deposit)}</span>` : ""}</div>
+    <div class="acts"><a class="btn sm ghost" href="tel:${esc(digits(v.phone))}" data-stop>${ICON.phone}<span dir="ltr">${esc(v.phone)}</span></a><button class="btn sm green" data-wa="${v.id}" data-stop>${ICON.wa}واتساب</button></div></div>`;
+}
 const isDue = (v) => v.followUp && v.followUp <= today() && !v.contracted && !v.followDone && !v.noFollow;
 function visitCard(v, opts = {}) {
   const st = stageOf(v);
@@ -445,6 +455,7 @@ function pageHome(v) {
   const myK = kpiFor(S.me, m);
   const md = monthDaily(uid, m);
   const score = overallScore(myK, md);
+  const books = S.visits.filter((x) => x.salesId === uid && bookingDue(x)).sort((a, b) => a.expectedContract.localeCompare(b.expectedContract));
   const due = S.visits.filter((x) => isDue(x) && x.salesId === uid).sort((a, b) => a.followUp.localeCompare(b.followUp));
   const tasks = S.tasks.filter((t) => t.salesId === uid && t.status !== "done");
   const r = dailyOf(uid, today()) || {};
@@ -465,6 +476,7 @@ function pageHome(v) {
       <div class="panel"><h3>شغلي الشهر ده</h3>${funnel(s, { month: m })}
         ${seesMoney() || true ? `<p class="muted small" style="margin:10px 0 0">قيمة المبيعات: <b>${money(s.sales)}</b>${myK.kpiBonus ? ` • البونص: <b class="ok-t">${money(myK.kpiBonus)}</b>` : ""}</p>` : ""}</div>
     </div>
+    ${books.length ? `<div class="panel book-panel"><h3>حجوزات لازم تتقفل تعاقد (${books.length})</h3><div class="list">${books.map(bookingCard).join("")}</div></div>` : ""}
     <div class="panel"><div class="panel-head"><h3>متابعات مستنياك (${due.length})</h3>${due.length > 4 ? `<button class="btn sm ghost" onclick="location.hash='#followups'">الكل</button>` : ""}</div>
       <div class="list">${due.slice(0, 4).map((x) => visitCard(x, { followBtn: true })).join("") || emptyBox("مفيش متابعات النهارده")}</div></div>
     <div class="panel"><div class="panel-head"><h3>آخر زياراتي</h3><button class="btn sm ghost" onclick="location.hash='#visits'">الكل</button></div>
@@ -482,7 +494,9 @@ function pageFollowups(v) {
   const pool = seesTeam() && !isAdmin() ? S.visits.filter((x) => x.salesId === S.user.uid) : seesTeam() ? S.visits : S.visits;
   const due = pool.filter(isDue).sort((a, b) => a.followUp.localeCompare(b.followUp));
   const upcoming = pool.filter((x) => x.followUp && x.followUp > today() && !x.contracted && !x.followDone && !x.noFollow).sort((a, b) => a.followUp.localeCompare(b.followUp));
+  const books = (seesTeam() ? S.visits : S.visits.filter((x) => x.salesId === S.user.uid)).filter(bookingDue).sort((a, b) => a.expectedContract.localeCompare(b.expectedContract));
   v.innerHTML = `
+    ${books.length ? `<div class="panel book-panel"><h3>حجوزات ميعاد تعاقدها قرّب أو عدّى (${books.length})</h3><div class="list">${books.map(bookingCard).join("")}</div></div>` : ""}
     <div class="panel"><h3>النهارده والمتأخر (${due.length})</h3><div class="list">${due.map((x) => visitCard(x, { followBtn: true })).join("") || emptyBox("مفيش متابعات متأخرة")}</div></div>
     <div class="panel"><h3>الجاية (${upcoming.length})</h3><div class="list">${upcoming.map((x) => visitCard(x)).join("") || emptyBox("مفيش متابعات جاية")}</div></div>`;
   bindCards(v);
@@ -574,6 +588,8 @@ function pageForm(id) {
           <div class="grid2">
             <div class="field"><label>الوحدة</label><input class="input" id="unit" value="${esc(d.unit || "")}" placeholder="مثلاً: شقة 3 غرف - B12"></div>
             <div class="field"><label>قيمة الوحدة (ج.م)</label><input class="input ltr" id="price" type="number" min="0" inputmode="numeric" value="${esc(d.price || "")}" placeholder="0"></div>
+            <div class="field" id="boxDep"><label>مبلغ الحجز (ج.م)</label><input class="input ltr" id="deposit" type="number" min="0" inputmode="numeric" value="${esc(d.deposit || "")}" placeholder="0"></div>
+            <div class="field" id="boxExp"><label>ميعاد التعاقد المتوقع</label><input type="date" class="input" id="expectedContract" value="${esc(d.expectedContract || "")}"></div>
             <div class="field" id="boxCDate"><label>تاريخ التعاقد</label><input type="date" class="input" id="contractDate" value="${esc(d.contractDate || "")}"></div>
           </div>
         </div>
@@ -606,6 +622,8 @@ function pageForm(id) {
     $("#boxLost").classList.toggle("hidden", booked && vals.follow);
     $("#boxDeal").classList.toggle("hidden", !booked);
     $("#boxCDate").classList.toggle("hidden", !contracted);
+    $("#boxExp").classList.toggle("hidden", contracted);
+    if (booked && !contracted && !$("#expectedContract").value) $("#expectedContract").value = addDays(14);
     if (contracted && !$("#contractDate").value) $("#contractDate").value = today();
   };
   v.querySelectorAll("#ladder button").forEach((b) => b.onclick = () => { vals.stage = +b.dataset.stage; if (vals.stage === 1) vals.office = true; syncBoxes(); });
@@ -646,6 +664,8 @@ function pageForm(id) {
       unit: booked ? $("#unit").value.trim() : "",
       price: booked ? Math.max(0, +$("#price").value || 0) : 0,
       contractDate: contracted ? ($("#contractDate").value || today()) : "",
+      deposit: booked ? Math.max(0, +$("#deposit").value || 0) : 0,
+      expectedContract: booked && !contracted ? $("#expectedContract").value : "",
     };
     if (ex && ex.followUp !== data.followUp) data.followDone = false;
     const btn = $("#saveBtn"); btn.disabled = true;
@@ -816,6 +836,8 @@ function pageAdmin(v) {
   if (!off) { const missM = todayRows.filter((x) => !x.r?.morning); if (missM.length) alerts.push(["red", missM.length, `مابعتوش تقرير الصبح: ${missM.map((x) => esc(x.u.name)).join("، ")}`, "#daily"]); }
   if (dueAll) alerts.push(["amber", dueAll, "متابعات متأخرة عند الفريق", "#all", "due"]);
   if (lateTasks.length) alerts.push(["red", lateTasks.length, "تاسكات عدّى ميعادها ولسه ماخلصتش", "#tasks"]);
+  const lateBooks = S.visits.filter(bookingLate).length;
+  if (lateBooks) alerts.push(["red", lateBooks, "حجوزات عدّى ميعاد تعاقدها", "#followups"]);
   if (dups.length) alerts.push(["amber", dups.length, "عملاء متسجلين عند أكتر من سيلز", "#dups"]);
   v.innerHTML = `
     <div class="print-only print-head"><img src="img/logo.png" alt=""><div><div class="pt">تقرير السيلز — ${monthLabel(m)}</div><div>${COMPANY} • تاريخ الطباعة: ${fmtDate(today())}</div></div></div>

@@ -379,3 +379,5 @@ table.lb td:first-child{min-width:150px}
 .now-line b{font-size:16px}.now-line span{font-size:22px;font-weight:700;color:var(--brand);font-variant-numeric:tabular-nums}
 @media(min-width:1000px){.now-line{margin-top:-4px}}
 @media print{.now-line{display:none}}
+.book-panel{border-inline-start:4px solid var(--blue)}
+.client.book.late{border-color:#E9B7B3}
