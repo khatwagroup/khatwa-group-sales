@@ -375,3 +375,7 @@ table.lb td:first-child{min-width:150px}
 .metric.money .n{font-size:19px;white-space:nowrap}
 .toolbar .day-in{flex:0 1 170px;min-width:140px}
 @media(max-width:999px){.side-actions{display:none}}
+.now-line{display:flex;align-items:baseline;gap:12px;margin:0 2px 10px;color:var(--ink-2)}
+.now-line b{font-size:16px}.now-line span{font-size:22px;font-weight:700;color:var(--brand);font-variant-numeric:tabular-nums}
+@media(min-width:1000px){.now-line{margin-top:-4px}}
+@media print{.now-line{display:none}}

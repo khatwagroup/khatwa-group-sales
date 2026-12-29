@@ -471,6 +471,9 @@ function pageHome(v) {
       <div class="list">${S.visits.filter((x) => x.salesId === uid).slice(0, 4).map((x) => visitCard(x)).join("") || emptyBox("لسه مفيش زيارات. دوس + عشان تسجّل أول زيارة")}</div></div>`;
   bindCards(v); bindPush(v);
 }
+// الساعة دلوقتي بالعربي (مثلاً 3:41 م) — بتتحدث لوحدها كل نص دقيقة في لوحة المتابعة
+const clockNow = () => { const d = new Date(); const h = d.getHours(); return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${h < 12 ? "ص" : "م"}`; };
+setInterval(() => { const c = document.getElementById("liveClock"); if (c) { c.textContent = clockNow(); const dd = document.getElementById("liveDay"); if (dd) dd.textContent = `${dayName(today())} ${fmtDate(today())}`; } }, 20000);
 const DAYS = ["الأحد", "الاتنين", "التلات", "الأربع", "الخميس", "الجمعة", "السبت"];
 const dayName = (ds) => DAYS[new Date(ds + "T12:00:00").getDay()];
 
@@ -816,6 +819,7 @@ function pageAdmin(v) {
   if (dups.length) alerts.push(["amber", dups.length, "عملاء متسجلين عند أكتر من سيلز", "#dups"]);
   v.innerHTML = `
     <div class="print-only print-head"><img src="img/logo.png" alt=""><div><div class="pt">تقرير السيلز — ${monthLabel(m)}</div><div>${COMPANY} • تاريخ الطباعة: ${fmtDate(today())}</div></div></div>
+    <div class="now-line"><b id="liveDay">${dayName(today())} ${fmtDate(today())}</b><span id="liveClock">${clockNow()}</span></div>
     <div class="toolbar no-print">${monthSelect("aMonth", m)}<span style="flex:1"></span>
       ${canPrint() ? `<button class="btn sm ghost" id="csv">${ICON.dl}Excel</button><button class="btn sm ghost" onclick="window.print()">${ICON.print}طباعة</button>` : ""}
       ${can("tasks") ? `<button class="btn sm primary" id="newTask">${ICON.task}تاسك جديد</button>` : ""}</div>
@@ -930,10 +934,10 @@ function pageTeam(v) {
     const u = S.users.find((x) => x.id === b.dataset.tgt);
     openModal(`<h3>تارجت ${esc(u.name)} الشهري</h3>
       <p class="muted small" style="margin-top:0">سيب الخانة فاضية عشان ياخد <b>التارجت العام</b> اللي في الإعدادات (مكتوب جوه الخانة). اكتب رقم لو عايزه يبقى ليه تارجت مختلف.</p>
-      <div class="grid2">${KPI_DEFS.map((k) => `<div class="field"><label>${k.label}</label><input class="input ltr" id="tg_${k.key}" type="number" min="0" inputmode="numeric" value="${esc(+u[k.target] || "")}" placeholder="${+settings().kpiTargets[k.key]?.target || 0}"></div>`).join("")}</div>
+      <div class="grid2">${activeKpis().map((k) => `<div class="field"><label>${k.label}</label><input class="input ltr" id="tg_${k.key}" type="number" min="0" inputmode="numeric" value="${esc(+u[k.target] || "")}" placeholder="${+settings().kpiTargets[k.key]?.target || 0}"></div>`).join("")}</div>
       <div class="row end"><button class="btn ghost" data-close>إلغاء</button><button class="btn primary" id="tgOk">حفظ</button></div>`);
     $("#tgOk").onclick = async () => {
-      try { await updateDoc(doc(db, "users", u.id), Object.fromEntries(KPI_DEFS.map((k) => [k.target, +$("#tg_" + k.key).value || 0]))); closeModal(); toast("اتحفظ التارجت"); }
+      try { await updateDoc(doc(db, "users", u.id), Object.fromEntries(activeKpis().map((k) => [k.target, +$("#tg_" + k.key).value || 0]))); closeModal(); toast("اتحفظ التارجت"); }
       catch (e) { toast(errMsg(e), true); }
     };
   });
@@ -1124,9 +1128,10 @@ function pageSettings(v) {
       <p class="muted small" style="margin-top:0"><b>المطلوب:</b> أقل رقم لازم كل سيلز يعمله في الشهر (اكتب 0 لو البند مش مطلوب). <b>لو وصل لـ</b> الرقم ده أو أكتر <b>ياخد بونص</b> بالمبلغ اللي جنبه (سيبه 0 لو مفيش بونص).<br>لو عايز سيلز معين يبقى ليه مطلوب مختلف، غيّره من «الفريق» ثم «التارجت».</p>
       <div class="table-wrap"><table class="t settings-t kpi-t">
         <thead><tr><th>البند</th><th>المطلوب في الشهر</th><th>لو وصل لـ</th><th>البونص (ج.م)</th><th></th></tr></thead>
-        <tbody>${KPI_DEFS.map((k) => `<tr><td>${k.label}</td><td>${numIn("kt_" + k.key, st.kpiTargets[k.key]?.target || 0, "1")}</td><td>${numIn("ka_" + k.key, st.kpiTargets[k.key]?.bonusAt || 0, "1")}</td><td>${numIn("kb_" + k.key, st.kpiTargets[k.key]?.bonus || 0, "50")}</td><td></td></tr>`).join("")}</tbody>
+        <tbody id="baseRows"></tbody>
         <tbody id="custRows"></tbody>
       </table></div>
+      <div id="offBox" style="margin-top:10px"></div>
       <button type="button" class="btn sm ghost" id="addCust" style="margin-top:10px">${ICON.plus}إضافة بند تقيّمه بنفسك</button>
       <p class="muted small" style="margin:8px 0 0">البنود اللي بتضيفها (زي «التعامل مع العملاء») بتقيّم فيها كل سيلز من 100 من صفحة التارجت. و«لو وصل لـ» فيها معناها الدرجة اللي ياخد عندها البونص.</p>
     </div>
@@ -1141,11 +1146,22 @@ function pageSettings(v) {
   const n = (id) => Math.max(0, +$(id).value || 0);
   const wk = new Set(st.weekend);
   v.querySelectorAll("[data-wd]").forEach((b) => b.onclick = () => { const d = +b.dataset.wd; wk.has(d) ? wk.delete(d) : wk.add(d); b.classList.toggle("on", wk.has(d)); });
+  // البنود الأساسية: تقدر تشيل أي بند من التارجت والبونص وترجّعه بعدين
+  const base = Object.fromEntries(KPI_DEFS.map((k) => [k.key, { target: +st.kpiTargets[k.key]?.target || 0, bonusAt: +st.kpiTargets[k.key]?.bonusAt || 0, bonus: +st.kpiTargets[k.key]?.bonus || 0, off: !!st.kpiTargets[k.key]?.off }]));
+  const readBase = () => KPI_DEFS.forEach((k) => { if (!base[k.key].off && $("#kt_" + k.key)) base[k.key] = { target: n("#kt_" + k.key), bonusAt: n("#ka_" + k.key), bonus: n("#kb_" + k.key), off: false }; });
+  const drawBase = () => {
+    $("#baseRows").innerHTML = KPI_DEFS.filter((k) => !base[k.key].off).map((k) => `<tr><td>${k.label}</td><td>${numIn("kt_" + k.key, base[k.key].target, "1")}</td><td>${numIn("ka_" + k.key, base[k.key].bonusAt, "1")}</td><td>${numIn("kb_" + k.key, base[k.key].bonus, "50")}</td><td><button type="button" class="icon-x" data-offk="${k.key}" title="شيل البند" aria-label="شيل ${k.label}">✕</button></td></tr>`).join("");
+    const off = KPI_DEFS.filter((k) => base[k.key].off);
+    $("#offBox").innerHTML = off.length ? `<p class="muted small" style="margin:0 0 6px">بنود متشالة من التارجت والبونص (مش هتتحسب على حد):</p><div class="chips">${off.map((k) => `<button type="button" class="chip" data-onk="${k.key}">${ICON.plus} رجّع «${k.label}»</button>`).join("")}</div>` : "";
+    $("#baseRows").querySelectorAll("[data-offk]").forEach((b) => b.onclick = () => { const k = KPI_DEFS.find((x) => x.key === b.dataset.offk); if (!confirm(`تشيل «${k.label}» من التارجت والبونص؟\nمش هيتحسب في درجة حد لحد ما ترجّعه. (اضغط «حفظ الإعدادات» بعدها)`)) return; readBase(); base[k.key].off = true; drawBase(); });
+    $("#offBox").querySelectorAll("[data-onk]").forEach((b) => b.onclick = () => { readBase(); base[b.dataset.onk].off = false; drawBase(); });
+  };
+  drawBase();
   let cust = st.kpiCustom.map((c) => ({ ...c }));
   const readCust = () => { cust = cust.map((c) => ({ id: c.id, label: $(`#cl_${c.id}`)?.value.trim() ?? c.label, bonusAt: n(`#ca_${c.id}`), bonus: n(`#cb_${c.id}`) })); };
   const drawCust = () => {
     $("#custRows").innerHTML = cust.map((c) => `<tr class="cust"><td><input class="input" id="cl_${c.id}" value="${esc(c.label)}" placeholder="اسم البند"></td><td class="muted small">تقييم من 100</td><td>${numIn("ca_" + c.id, c.bonusAt || 0, "5")}</td><td>${numIn("cb_" + c.id, c.bonus || 0, "50")}</td><td><button type="button" class="icon-x" data-delc="${c.id}">✕</button></td></tr>`).join("");
-    $("#custRows").querySelectorAll("[data-delc]").forEach((b) => b.onclick = () => { readCust(); cust = cust.filter((c) => c.id !== b.dataset.delc); drawCust(); });
+    $("#custRows").querySelectorAll("[data-delc]").forEach((b) => b.onclick = () => { if (!confirm("تمسح البند ده من التارجت والبونص؟ (اضغط «حفظ الإعدادات» بعدها)")) return; readCust(); cust = cust.filter((c) => c.id !== b.dataset.delc); drawCust(); });
   };
   $("#addCust").onclick = () => { readCust(); cust.push({ id: "c" + Date.now().toString(36), label: "", bonusAt: 90, bonus: 0 }); drawCust(); $("#custRows tr:last-child input").focus(); };
   drawCust();
@@ -1155,7 +1171,7 @@ function pageSettings(v) {
         templates: { visited: $("#tV").value, booked: $("#tB").value, contracted: $("#tC").value },
         remindDays: Math.max(1, +$("#rD").value || 30),
         projects: arr("#lP"), areas: arr("#lA"), sources: arr("#lS"), lossReasons: arr("#lL"),
-        kpiTargets: Object.fromEntries(KPI_DEFS.map((k) => [k.key, { target: n("#kt_" + k.key), bonusAt: n("#ka_" + k.key), bonus: n("#kb_" + k.key) }])),
+        kpiTargets: (readBase(), Object.fromEntries(KPI_DEFS.map((k) => [k.key, { ...base[k.key] }]))),
         kpiCustom: (readCust(), cust.filter((c) => c.label)),
         workStart: $("#wStart").value || "10:00", weekend: [...wk],
         updatedAt: serverTimestamp(),
@@ -1197,6 +1213,8 @@ const KPI_DEFS = [
   { key: "ads", label: "الإعلانات", target: "targetAds" },
 ];
 
+// البنود اللي المدير ماشالهاش من التارجت
+const activeKpis = () => KPI_DEFS.filter((k) => !settings().kpiTargets[k.key]?.off);
 // المطلوب للسيلز ده: لو المدير حط له رقم خاص بيه، وإلا المطلوب العام من الإعدادات
 const targetOf = (u, k) => { const own = +u?.[k.target] || 0; return own || +settings().kpiTargets[k.key]?.target || 0; };
 function kpiFor(u, month) {
@@ -1205,7 +1223,7 @@ function kpiFor(u, month) {
   const reps = S.daily.filter((r) => r.salesId === u.id && r.date.startsWith(month));
   const sum = (f) => reps.reduce((a, r) => a + (+r.evening?.[f] || 0), 0);
   const got = { visits: ps.visits, contracts: ps.contracted, calls: sum("calls"), newNumbers: sum("newNumbers"), scheduled: sum("scheduled"), ads: sum("ads") };
-  const items = KPI_DEFS.map((k) => {
+  const items = activeKpis().map((k) => {
     const cfg = st.kpiTargets[k.key] || {};
     const tgt = targetOf(u, k), at = +cfg.bonusAt || 0, bonus = +cfg.bonus || 0;
     const active = tgt > 0;
