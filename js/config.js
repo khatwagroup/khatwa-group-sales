@@ -16,4 +16,4 @@ export const COMPANY = "خطوة جروب";
 
 // مفتاح التنبيهات (Web Push) من Firebase ← Project settings ← Cloud Messaging ← Web Push certificates
 // لو فاضي، التنبيهات مش هتشتغل وباقي الأبلكيشن شغال عادي
-export const VAPID_KEY = "";
+export const VAPID_KEY = "BMOyghBV3meO1Ab7R3j47veNq3I29nlXRv7sHkku7cDMw0MQ4PFWwllDiqgZB41tecKHnWeKVDTsryYyy8oTTxg";
