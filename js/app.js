@@ -1400,7 +1400,9 @@ function pageMyDaily(v) {
       <div class="grid2">
         ${numF("eAns", "كام تليفون رد؟", eve?.answered)}
         ${numF("eNo", "كام تليفون مردش؟", eve?.noAnswer)}
-        ${numF("eNew", "كام رقم جديد نزلك وكلمته؟", eve?.newNumbers)}
+        <div class="field new-nums"><label>الأرقام الجديدة اللي كلمتها <span class="muted small" id="eNewTot">${eve?.newNumbers ? "(الإجمالي " + eve.newNumbers + ")" : ""}</span></label>
+          <div class="two"><label class="mini-f">رد<input class="input ltr big-num" id="eNewA" type="number" min="0" inputmode="numeric" value="${esc(eve?.newAnswered ?? "")}" placeholder="0"></label>
+          <label class="mini-f">مردش<input class="input ltr big-num" id="eNewN" type="number" min="0" inputmode="numeric" value="${esc(eve?.newNoAnswer ?? "")}" placeholder="0"></label></div></div>
         ${numF("eAds", "عملت كام إعلان؟", eve?.ads)}
         ${numF("eSched", "حددت كام زيارة لبكرة؟", eve?.scheduled)}
       </div>
@@ -1432,25 +1434,29 @@ function pageMyDaily(v) {
       catch (e) { console.error(e); toast(errMsg(e), true); }
     };
   }
+  const newTot = () => { const t = (+$("#eNewA").value || 0) + (+$("#eNewN").value || 0); $("#eNewTot").textContent = t ? `(الإجمالي ${t})` : ""; };
+  $("#eNewA").oninput = newTot; $("#eNewN").oninput = newTot;
   $("#eSave").onclick = async () => {
     const answered = nv("#eAns"), noAnswer = nv("#eNo");
     const evening = { at: serverTimestamp(), followupsDone: nv("#eFol"), overdueDone: nv("#eOver"), visitsDone: nv("#eVis"), visitsRegistered: registeredVisits(S.user.uid, d),
-      answered, noAnswer, calls: answered + noAnswer, newNumbers: nv("#eNew"), ads: nv("#eAds"), scheduled: nv("#eSched"), notes: $("#eNotes").value.trim() };
+      answered, noAnswer, calls: answered + noAnswer, newAnswered: nv("#eNewA"), newNoAnswer: nv("#eNewN"), newNumbers: nv("#eNewA") + nv("#eNewN"), ads: nv("#eAds"), scheduled: nv("#eSched"), notes: $("#eNotes").value.trim() };
     try { await setDoc(doc(db, "daily", id), { salesId: S.user.uid, salesName: S.me.name, leaderId: myLeaderId(), date: d, evening }, { merge: true }); $("#view").dataset.dirty = ""; toast("اتبعت تقرير آخر اليوم"); setTimeout(render, 600); }
     catch (e) { console.error(e); toast(errMsg(e), true); }
   };
 }
 // جدول الشهر يوم بيوم
+// الأرقام الجديدة: الإجمالي ومعاه رد/مردش (التقارير القديمة فيها الإجمالي بس)
+const newNums = (e) => (e?.newNumbers === undefined ? "—" : e.newAnswered !== undefined || e.newNoAnswer !== undefined ? `${e.newNumbers} <span class="muted small">(${e.newAnswered ?? 0}/${e.newNoAnswer ?? 0})</span>` : `${e.newNumbers}`);
 function dailyHistory(uid, month) {
   const md = monthDaily(uid, month);
   const list = md.list.slice().reverse();
   if (!list.length) return '<p class="muted" style="margin:0">لسه مفيش أيام شغل في الشهر ده.</p>';
   const cell = (done, of) => (of === undefined ? "—" : `${done ?? "—"}/${of}`);
-  return `<div class="table-wrap flat"><table class="t"><thead><tr><th>اليوم</th><th>الدرجة</th><th>الصبح</th><th>متابعات</th><th>متأخر</th><th>زيارات</th><th>رد</th><th>مردش</th><th>أرقام جديدة</th><th>إعلانات</th><th>زيارات بكرة</th></tr></thead>
+  return `<div class="table-wrap flat"><table class="t"><thead><tr><th>اليوم</th><th>الدرجة</th><th>الصبح</th><th>متابعات</th><th>متأخر</th><th>زيارات</th><th>رد</th><th>مردش</th><th>أرقام جديدة (رد/مردش)</th><th>إعلانات</th><th>زيارات بكرة</th></tr></thead>
     <tbody>${list.map(({ d, r, s }) => { const m = r?.morning, e = r?.evening; const pending = d === today() && !e; return `<tr><td>${dayName(d)} ${fmtDate(d).slice(0, 5)}</td>
       <td>${pending ? '<span class="muted">النهارده</span>' : gradeBadge(s, true)}</td><td>${m ? fmtTime(tsDate(m.at)) : '<span class="badge red">مابعتش</span>'}</td>
       <td>${cell(e?.followupsDone, m?.followups)}</td><td>${cell(e?.overdueDone, m?.overdue)}</td><td>${cell(e?.visitsDone, m?.visits)}</td>
-      <td>${e?.answered ?? (e?.calls ?? "—")}</td><td>${e?.noAnswer ?? "—"}</td><td>${e?.newNumbers ?? "—"}</td><td>${e?.ads ?? "—"}</td><td>${e?.scheduled ?? "—"}</td></tr>`; }).join("")}</tbody></table></div>`;
+      <td>${e?.answered ?? (e?.calls ?? "—")}</td><td>${e?.noAnswer ?? "—"}</td><td>${newNums(e)}</td><td>${e?.ads ?? "—"}</td><td>${e?.scheduled ?? "—"}</td></tr>`; }).join("")}</tbody></table></div>`;
 }
 function dailyFlags(r, date) {
   const st = settings(); const f = [];
@@ -1483,16 +1489,16 @@ function pageDailyAdmin(v) {
       <div class="metric"><div class="n">${sum("evening", "followupsDone")}/${sum("morning", "followups")}</div><div class="l">متابعات</div></div>
       <div class="metric"><div class="n">${sum("evening", "visitsDone")}/${sum("morning", "visits")}</div><div class="l">زيارات</div></div>
       <div class="metric"><div class="n">${sum("evening", "answered")}</div><div class="l">ردوا</div></div>
-      <div class="metric"><div class="n">${sum("evening", "newNumbers")}</div><div class="l">أرقام جديدة</div></div>
+      <div class="metric"><div class="n">${sum("evening", "newNumbers")}</div><div class="l">أرقام جديدة (رد ${sum("evening", "newAnswered")} • مردش ${sum("evening", "newNoAnswer")})</div></div>
       <div class="metric"><div class="n">${sum("evening", "ads")}</div><div class="l">إعلانات</div></div>
       <div class="metric"><div class="n">${sum("evening", "scheduled")}</div><div class="l">زيارات لبكرة</div></div>
     </div>
     <div class="panel"><h3>الفريق — ${fmtDate(F.day)}</h3><div class="table-wrap flat"><table class="t">
-      <thead><tr><th>السيلز</th><th>الدرجة</th><th>الصبح</th><th>متابعات</th><th>متأخر</th><th>زيارات</th><th>متسجل</th><th>رد</th><th>مردش</th><th>أرقام جديدة</th><th>إعلانات</th><th>لبكرة</th><th>آخر اليوم</th></tr></thead>
+      <thead><tr><th>السيلز</th><th>الدرجة</th><th>الصبح</th><th>متابعات</th><th>متأخر</th><th>زيارات</th><th>متسجل</th><th>رد</th><th>مردش</th><th>أرقام جديدة (رد/مردش)</th><th>إعلانات</th><th>لبكرة</th><th>آخر اليوم</th></tr></thead>
       <tbody>${rows.map(({ u, r, reg }) => { const m = r?.morning, e = r?.evening; const sc = dayScore(r, F.day); return `<tr>
         <td>${esc(u.name)}</td><td>${e ? gradeBadge(sc.s, true) : "—"}</td><td>${m ? fmtTime(tsDate(m.at)) : '<span class="badge red">مابعتش</span>'}</td>
         <td>${prog(e?.followupsDone, m?.followups)}</td><td>${prog(e?.overdueDone, m?.overdue)}</td><td>${prog(e?.visitsDone, m?.visits)}</td><td>${reg}</td>
-        <td>${e?.answered ?? e?.calls ?? "—"}</td><td>${e?.noAnswer ?? "—"}</td><td>${e?.newNumbers ?? "—"}</td><td>${e?.ads ?? "—"}</td><td>${e?.scheduled ?? "—"}</td>
+        <td>${e?.answered ?? e?.calls ?? "—"}</td><td>${e?.noAnswer ?? "—"}</td><td>${newNums(e)}</td><td>${e?.ads ?? "—"}</td><td>${e?.scheduled ?? "—"}</td>
         <td>${e ? fmtTime(tsDate(e.at)) : waitEve ? '<span class="muted">لسه</span>' : '<span class="badge red">مابعتش</span>'}</td></tr>`; }).join("") || `<tr><td colspan="13" class="muted">مفيش حسابات شغالة</td></tr>`}</tbody></table></div>
       <p class="muted small" style="margin:8px 2px 0">الرقم الأول اللي اتعمل، والتاني اللي كان مكتوب الصبح.</p></div>
     <div class="ugrid">${rows.map(({ u, r }) => { const f = dailyFlags(r, F.day); const waitEve = F.day === today() && new Date().getHours() < 18; const vl = r?.morning?.visitList || []; return `<div class="panel daily-card ${f.length ? "warn" : "ok"}">
@@ -1509,12 +1515,12 @@ function monthDailySummary(people, month) {
     const reps = S.daily.filter((r) => r.salesId === u.id && r.date.startsWith(month));
     const s = (part, f) => reps.reduce((a, r) => a + (+r[part]?.[f] || 0), 0);
     return { u, md: monthDaily(u.id, month), fol: s("morning", "followups"), folD: s("evening", "followupsDone"), ov: s("morning", "overdue"), ovD: s("evening", "overdueDone"),
-      vis: s("morning", "visits"), visD: s("evening", "visitsDone"), ans: s("evening", "answered"), no: s("evening", "noAnswer"), nw: s("evening", "newNumbers"), sch: s("evening", "scheduled"), ads: s("evening", "ads") };
+      vis: s("morning", "visits"), visD: s("evening", "visitsDone"), ans: s("evening", "answered"), no: s("evening", "noAnswer"), nw: s("evening", "newNumbers"), nwA: s("evening", "newAnswered"), nwN: s("evening", "newNoAnswer"), sch: s("evening", "scheduled"), ads: s("evening", "ads") };
   });
   return `<div class="panel"><h3>ملخص ${monthLabel(month)}</h3><div class="table-wrap flat"><table class="t">
-    <thead><tr><th>السيلز</th><th>الالتزام</th><th>أيام بعت فيها التقريرين</th><th>المتابعات</th><th>المتأخر</th><th>الزيارات</th><th>رد</th><th>مردش</th><th>أرقام جديدة</th><th>إعلانات</th><th>زيارات اتحددت</th></tr></thead>
+    <thead><tr><th>السيلز</th><th>الالتزام</th><th>أيام بعت فيها التقريرين</th><th>المتابعات</th><th>المتأخر</th><th>الزيارات</th><th>رد</th><th>مردش</th><th>أرقام جديدة (رد/مردش)</th><th>إعلانات</th><th>زيارات اتحددت</th></tr></thead>
     <tbody>${rows.map((r) => `<tr><td>${can("kpi") ? `<a class="plain" href="#statement/${r.u.id}">${esc(r.u.name)}</a>` : esc(r.u.name)}</td><td>${gradeBadge(r.md.avg, true)}</td><td>${r.md.sent}/${r.md.days}</td>
-      <td>${r.folD}/${r.fol}</td><td>${r.ovD}/${r.ov}</td><td>${r.visD}/${r.vis}</td><td>${r.ans}</td><td>${r.no}</td><td>${r.nw}</td><td>${r.ads}</td><td>${r.sch}</td></tr>`).join("")}</tbody>
+      <td>${r.folD}/${r.fol}</td><td>${r.ovD}/${r.ov}</td><td>${r.visD}/${r.vis}</td><td>${r.ans}</td><td>${r.no}</td><td>${r.nw}${r.nwA || r.nwN ? ` <span class="muted small">(${r.nwA}/${r.nwN})</span>` : ""}</td><td>${r.ads}</td><td>${r.sch}</td></tr>`).join("")}</tbody>
   </table></div></div>`;
 }
 function fixDailyModal(u, day) {
@@ -1526,7 +1532,7 @@ function fixDailyModal(u, day) {
     <div class="rate-grid">${f("xF", "متابعات", m.followups)}${f("xO", "متأخر", m.overdue)}${f("xV", "زيارات", m.visits)}</div>
     <p class="sub-title">آخر اليوم ${e.at ? `<span class="muted small">(اتبعت ${fmtTime(tsDate(e.at))})</span>` : ""}</p>
     <div class="rate-grid">${f("yF", "متابعات اتعملت", e.followupsDone)}${f("yO", "متأخر اتعمل", e.overdueDone)}${f("yV", "زيارات تمت", e.visitsDone)}
-      ${f("yA1", "رد", e.answered)}${f("yN1", "مردش", e.noAnswer)}${f("yW", "أرقام جديدة", e.newNumbers)}${f("yA", "إعلانات", e.ads)}${f("yS", "زيارات لبكرة", e.scheduled)}</div>
+      ${f("yA1", "رد", e.answered)}${f("yN1", "مردش", e.noAnswer)}${f("yW", "أرقام جديدة رد", e.newAnswered)}${f("yW2", "أرقام جديدة مردش", e.newNoAnswer)}${f("yA", "إعلانات", e.ads)}${f("yS", "زيارات لبكرة", e.scheduled)}</div>
     <label class="small" style="display:flex;gap:8px;align-items:center;margin:4px 0 12px"><input type="checkbox" id="xReopen"> امسح تقرير الصبح خالص عشان السيلز يبعته من الأول</label>
     <div class="row end"><button class="btn ghost" data-close>إلغاء</button><button class="btn primary" id="xOk">حفظ</button></div>`);
   $("#xOk").onclick = async () => {
@@ -1535,9 +1541,9 @@ function fixDailyModal(u, day) {
     const anyM = ["#xF", "#xO", "#xV"].some((i) => $(i).value !== "");
     if ($("#xReopen").checked) data.morning = deleteField();
     else if (anyM) data.morning = { ...m, at: m.at || serverTimestamp(), followups: nv("#xF") ?? 0, overdue: nv("#xO") ?? 0, visits: nv("#xV") ?? 0 };
-    const anyE = ["#yF", "#yO", "#yV", "#yA1", "#yN1", "#yW", "#yA", "#yS"].some((i) => $(i).value !== "");
+    const anyE = ["#yF", "#yO", "#yV", "#yA1", "#yN1", "#yW", "#yW2", "#yA", "#yS"].some((i) => $(i).value !== "");
     if (anyE) { const ans = nv("#yA1") ?? 0, no = nv("#yN1") ?? 0; data.evening = { ...e, at: e.at || serverTimestamp(), followupsDone: nv("#yF") ?? 0, overdueDone: nv("#yO") ?? 0, visitsDone: nv("#yV") ?? 0,
-      answered: ans, noAnswer: no, calls: ans + no, newNumbers: nv("#yW") ?? 0, ads: nv("#yA") ?? 0, scheduled: nv("#yS") ?? 0, visitsRegistered: registeredVisits(u.id, day) }; }
+      answered: ans, noAnswer: no, calls: ans + no, newAnswered: nv("#yW") ?? 0, newNoAnswer: nv("#yW2") ?? 0, newNumbers: (nv("#yW") ?? 0) + (nv("#yW2") ?? 0), ads: nv("#yA") ?? 0, scheduled: nv("#yS") ?? 0, visitsRegistered: registeredVisits(u.id, day) }; }
     try { await setDoc(doc(db, "daily", `${u.id}_${day}`), data, { merge: true }); closeModal(); toast("اتصحح التقرير"); render(); }
     catch (err) { console.error(err); toast(errMsg(err), true); }
   };
@@ -1814,7 +1820,7 @@ async function doBackup() {
     const X = await loadXLSX();
     const yn = (b) => (b ? "نعم" : "لا");
     const visits = S.visits.map((v) => ({ "تاريخ الزيارة": v.date, "العميل": v.clientName, "التليفون": v.phone, "المشروع": v.project, "المنطقة": v.area, "المصدر": v.source, "مقابلة في الشركة": yn(v.officeMeeting), "نزل الموقع": yn(v.siteVisit), "حجز": yn(v.booked), "تعاقد": yn(v.contracted), "تاريخ التعاقد": v.contractDate || "", "الوحدة": v.unit || "", "القيمة": +v.price || 0, "سبب عدم الحجز": v.lostReason || "", "المتابعة": v.followUp || "", "ملاحظات": v.notes || "", "السيلز الحالي": v.salesName, "السيلز اللي جابه": v.originalSalesName }));
-    const daily = S.daily.map((r) => ({ "اليوم": r.date, "السيلز": r.salesName, "وقت الصبح": r.morning ? fmtTime(tsDate(r.morning.at)) : "", "متابعات النهارده": r.morning?.followups ?? "", "متابعات اتعملت": r.evening?.followupsDone ?? "", "متأخر": r.morning?.overdue ?? "", "متأخر اتعمل": r.evening?.overdueDone ?? "", "زيارات جاية": r.morning?.visits ?? "", "أسماء الزيارات": (r.morning?.visitList || []).map((c) => `${c.name} ${c.phone}`).join(" | "), "زيارات تمت": r.evening?.visitsDone ?? "", "زيارات متسجلة": r.evening?.visitsRegistered ?? "", "رد": r.evening?.answered ?? "", "مردش": r.evening?.noAnswer ?? "", "مكالمات": r.evening?.calls ?? "", "أرقام جديدة": r.evening?.newNumbers ?? "", "إعلانات": r.evening?.ads ?? "", "زيارات لبكرة": r.evening?.scheduled ?? "", "وقت آخر اليوم": r.evening ? fmtTime(tsDate(r.evening.at)) : "", "ملاحظات": r.evening?.notes || "" }));
+    const daily = S.daily.map((r) => ({ "اليوم": r.date, "السيلز": r.salesName, "وقت الصبح": r.morning ? fmtTime(tsDate(r.morning.at)) : "", "متابعات النهارده": r.morning?.followups ?? "", "متابعات اتعملت": r.evening?.followupsDone ?? "", "متأخر": r.morning?.overdue ?? "", "متأخر اتعمل": r.evening?.overdueDone ?? "", "زيارات جاية": r.morning?.visits ?? "", "أسماء الزيارات": (r.morning?.visitList || []).map((c) => `${c.name} ${c.phone}`).join(" | "), "زيارات تمت": r.evening?.visitsDone ?? "", "زيارات متسجلة": r.evening?.visitsRegistered ?? "", "رد": r.evening?.answered ?? "", "مردش": r.evening?.noAnswer ?? "", "مكالمات": r.evening?.calls ?? "", "أرقام جديدة": r.evening?.newNumbers ?? "", "أرقام جديدة رد": r.evening?.newAnswered ?? "", "أرقام جديدة مردش": r.evening?.newNoAnswer ?? "", "إعلانات": r.evening?.ads ?? "", "زيارات لبكرة": r.evening?.scheduled ?? "", "وقت آخر اليوم": r.evening ? fmtTime(tsDate(r.evening.at)) : "", "ملاحظات": r.evening?.notes || "" }));
     const leads = S.leads.map((x) => ({ "التاريخ": x.date, "العميل": x.name, "التليفون": x.phone, "المقدم (ألف)": x.down, "القسط (ألف)": x.installment, "دفعات سنوية": x.yearly ? "نعم" : "لا", "نوع الوحدة": x.unitType, "المنطقة": x.area, "الحالة": x.status === "contacted" ? "اتكلم" : "مستني", "السيلز": x.salesName, "ملاحظات": x.notes }));
     const tasks = S.tasks.map((t) => ({ "التاسك": t.title, "التفاصيل": t.details, "لـ": t.salesName, "من": t.createdByName, "الميعاد": t.due, "الحالة": t.status === "done" ? "خلص" : "مفتوح", "خلص يوم": t.doneAt, "ملاحظة": t.doneNote }));
     const team = S.users.map((u) => ({ "الاسم": u.name, "الإيميل": u.email, "الموبايل": u.phone || "", "الدور": ROLE_LABEL[u.role] || "سيلز", "الحالة": u.active ? "شغال" : "متوقف" }));

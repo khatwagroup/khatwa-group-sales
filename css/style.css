@@ -383,3 +383,4 @@ table.lb td:first-child{min-width:150px}
 .client.book.late{border-color:#E9B7B3}
 .card h3 svg,.panel h3 svg{width:18px;height:18px;fill:var(--brand);flex:0 0 auto}
 .push-ask{text-align:center}.push-ask>svg{width:46px;height:46px;fill:var(--gold);margin:4px auto 6px;display:block}.push-ask p{margin:6px 0}
+.new-nums .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
