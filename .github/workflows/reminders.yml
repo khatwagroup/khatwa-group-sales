@@ -32,7 +32,8 @@ jobs:
           end=$(( $(date +%s) + 330*60 ))
           while [ $(date +%s) -lt $end ]; do
             node tools/reminders.mjs || echo "run failed, will retry next round"
-            sleep 900
+            # استنى لحد أول الربع ساعة الجاي بالظبط (الساعة 6:00، 6:15، 6:30...) عشان التنبيه يطلع في ميعاده
+            now=$(date +%s); sleep $(( 900 - now % 900 + 20 ))
           done
       - name: شغّل الدورة الجاية
         if: always()
