@@ -1,7 +1,7 @@
-// بيبعت التنبيهات للموبايلات. بيشتغل من GitHub Actions كل ربع ساعة، مش من الأبلكيشن.
-//  - 10:00 الصبح: للسيلز اللي مابعتش تقرير الصبح + تذكير بالحجوزات اللي ميعاد تعاقدها قرّب
+// بيبعت التنبيهات للموبايلات. بيشتغل من GitHub Actions كل 10 دقايق، مش من الأبلكيشن.
+//  - من 10:00 الصبح: للسيلز اللي مابعتش تقرير الصبح، كل 10 دقايق لحد ما يبعت (لحد 1 الضهر) + تذكير بالحجوزات مرة واحدة
 //  - 11:05: للمديرين: مين مابعتش تقرير الصبح (آخر ميعاد 11)
-//  - 6:00 بالليل: للسيلز اللي مابعتش تقرير آخر اليوم
+//  - من 6:00 بالليل: للسيلز اللي مابعتش تقرير آخر اليوم، كل 10 دقايق لحد ما يبعت (لحد 9 بالليل)
 //  - 6:30: للمديرين: مين مابعتش تقرير آخر اليوم
 //  - الخميس 7 بالليل: ملخص الأسبوع للمديرين
 //  - أول ما حد يسجّل حجز أو تعاقد: للمديرين
@@ -69,8 +69,11 @@ const userName = Object.fromEntries(users.map((u) => [u.id, u.name]));
 const names = (list) => list.slice(0, 8).map((u) => u.name).join("، ") + (list.length > 8 ? ` و${list.length - 8} كمان` : "");
 
 // ---------------- 10:00 تقرير الصبح (للسيلز) + الحجوزات ----------------
+// بيتكرر كل 10 دقايق من 10 الصبح لحد 1 الضهر، لحد ما يبعت التقرير
+if (workDay && hour >= 10 && hour < 13) {
+  for (const u of reporters) if (!dailyToday[u.id]?.morning) await sendTo(u.id, mins < 660 ? "صباح الخير ☀️ وقت تقرير الصبح" : "⚠️ لسه مابعتش تقرير الصبح", mins < 660 ? "اكتب عندك كام متابعة وكام متأخر والزيارات اللي جايالك النهارده." : "عدّى ميعاد تقرير الصبح (11). ابعته دلوقتي.", "#mydaily", "morning");
+}
 if (workDay && hour >= 10 && hour < 13 && state.morning !== today) {
-  for (const u of reporters) if (!dailyToday[u.id]?.morning) await sendTo(u.id, "صباح الخير ☀️ وقت تقرير الصبح", "اكتب عندك كام متابعة وكام متأخر والزيارات اللي جايالك النهارده.", "#mydaily", "morning");
   // حجوزات ميعاد تعاقدها النهارده أو بكرة أو عدّى
   const soon = addDays(1);
   const books = (await db.collection("visits").where("booked", "==", true).where("contracted", "==", false).get()).docs.map((d) => d.data()).filter((v) => v.expectedContract && v.expectedContract <= soon);
@@ -93,9 +96,9 @@ if (workDay && mins >= 665 && hour < 13 && state.mgrMorning !== today) {
   await setState({ mgrMorning: today });
 }
 // ---------------- 6:00 تقرير آخر اليوم (للسيلز) ----------------
-if (workDay && hour >= 18 && hour < 21 && state.evening !== today) {
-  for (const u of reporters) if (!dailyToday[u.id]?.evening) await sendTo(u.id, "وقت تقرير آخر اليوم 🌙", "اكتب عملت كام متابعة، كام رد وكام مردش، الأرقام الجديدة، الإعلانات، والزيارات اللي تمت واللي اتحددت لبكرة.", "#mydaily", "evening");
-  await setState({ evening: today });
+// بيتكرر كل 10 دقايق من 6 لحد 9 بالليل، لحد ما يبعت التقرير
+if (workDay && hour >= 18 && hour < 21) {
+  for (const u of reporters) if (!dailyToday[u.id]?.evening) await sendTo(u.id, mins < 1090 ? "وقت تقرير آخر اليوم 🌙" : "⚠️ لسه مابعتش تقرير آخر اليوم", "اكتب عملت كام متابعة، كام رد وكام مردش، الأرقام الجديدة، الإعلانات، والزيارات اللي تمت واللي اتحددت لبكرة.", "#mydaily", "evening");
 }
 // ---------------- 6:30 للمديرين: مين مابعتش آخر اليوم ----------------
 if (workDay && mins >= 1110 && hour < 21 && state.mgrEvening !== today) {
