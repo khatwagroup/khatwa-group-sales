@@ -1,20 +1,41 @@
-# تنبيهات السيلز: تقرير الصبح الساعة 10، تقرير آخر اليوم الساعة 6، والتاسكات الجديدة
-# بيشتغل لوحده كل ربع ساعة على GitHub (مجاناً)
+# تنبيهات السيلز: تقرير الصبح 10، وآخر اليوم 6، وتنبيهات المديرين، والتاسكات والحجوزات
+# مواعيد GitHub التلقائية بتتأخر كتير، فالتشغيل ده بيفضل شغال حوالي 5 ساعات ونص
+# ويراجع كل ربع ساعة، وفي آخره بيشغّل نفسه تاني. والمواعيد التلقائية احتياطي لو السلسلة وقفت.
 name: تنبيهات السيلز
 on:
   schedule:
-    - cron: "7,22,37,52 * * * *"
+    - cron: "7 */2 * * *"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/reminders.yml", "tools/reminders.mjs"]
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: reminders-loop
+  cancel-in-progress: false
 jobs:
   send:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
       - run: npm install --no-save firebase-admin@12
-      - run: node tools/reminders.mjs
+      - name: راجع كل ربع ساعة
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          end=$(( $(date +%s) + 330*60 ))
+          while [ $(date +%s) -lt $end ]; do
+            node tools/reminders.mjs || echo "run failed, will retry next round"
+            sleep 900
+          done
+      - name: شغّل الدورة الجاية
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run reminders.yml --ref main -R ${{ github.repository }}
