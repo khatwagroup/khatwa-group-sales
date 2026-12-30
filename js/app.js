@@ -232,6 +232,7 @@ onAuthStateChanged(auth, async (user) => {
     render();
     if (sessionStorage.getItem("refreshed")) { sessionStorage.removeItem("refreshed"); setTimeout(() => toast("اتحدثت البيانات"), 900); }
     setTimeout(pushAutoRefresh, 2500);
+    setTimeout(askPushOnOpen, 1800);
   } catch (err) {
     console.error(err);
     blocked("مش قادر أتصل بالسيستم دلوقتي. اتأكد من الإنترنت وجرب تاني.");
@@ -1771,6 +1772,25 @@ async function loadPushStatus() {
       ${off.length ? `<p class="small red-t" style="margin:4px 0 0;font-weight:400">لسه ماشغلوهاش: ${off.map((u) => esc(u.name)).join("، ")}</p>` : ""}
       ${!ok ? '<p class="muted small" style="margin:8px 0 0">السيستم المفروض يراجع كل ربع ساعة. لو آخر مرة من أكتر من 40 دقيقة، التشغيل التلقائي واقف.</p>' : ""}`;
   } catch (e) { console.error(e); box.innerHTML = `<h3>${ICON.bell} حالة التنبيهات</h3><p class="muted" style="margin:0">مش قادر أجيب الحالة دلوقتي.</p>`; }
+}
+// أول ما يفتح الأبلكيشن ولسه ماوافقش على التنبيهات: رسالة فيها زرار واحد (الموبايل لازم الشخص يوافق بنفسه)
+function askPushOnOpen() {
+  try {
+    if (!VAPID_KEY || !S.me || !$("#modal").classList.contains("hidden")) return;
+    const ios = /iPhone|iPad/.test(navigator.userAgent), standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    if (ios && !standalone) return; // على الآيفون لازم يفتحه من الأيقونة الأول، والكارت بيشرحله
+    if (!pushSupported() || Notification.permission !== "default") return;
+    const last = +localStorage.getItem("pushAskedAt") || 0;
+    if (Date.now() - last < 6 * 3600000) return; // لو قال «بعدين» نسأله تاني بعد 6 ساعات
+    openModal(`<div class="push-ask">${ICON.bell}<h3>شغّل التنبيهات</h3>
+      <p>عشان يوصلك تنبيه بتقرير الصبح الساعة 10، وتقرير آخر اليوم الساعة 6، والتاسكات${seesTeam() ? " والحجوزات والتعاقدات الجديدة" : ""}.</p>
+      <p class="muted small">بعد ما تدوس، الموبايل هيسألك: اختار <b>«السماح» / Allow</b>.</p>
+      <button class="btn primary block lg" id="pushAskOk">تمام، شغّل التنبيهات</button>
+      <button class="link" id="pushAskLater" style="display:block;margin:10px auto 0">بعدين</button></div>`, () => {
+      $("#pushAskOk").onclick = async () => { closeModal(); await enablePush(true); };
+      $("#pushAskLater").onclick = () => { localStorage.setItem("pushAskedAt", Date.now()); closeModal(); };
+    });
+  } catch (e) { console.error(e); }
 }
 // كل ما يفتح الأبلكيشن نجدّد التسجيل لو كان موافق قبل كده
 function pushAutoRefresh() { try { if (pushSupported() && Notification.permission === "granted") enablePush(false); } catch {} }
