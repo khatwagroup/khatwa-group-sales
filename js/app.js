@@ -155,6 +155,7 @@ const DEFAULT_SETTINGS = {
   // بنود إضافية بيقيّم فيها المدير كل سيلز من 100
   kpiCustom: [],
   workStart: "10:00",
+  morningDeadline: "11:00", // تقرير الصبح بعد الساعة دي بيتحسب متأخر
   weekend: [5],          // الجمعة
   lastBackupAt: "",
   remindDays: 30,
@@ -1162,7 +1163,7 @@ function pageSettings(v) {
     </div>
     <div class="card"><h3>📋 التقرير اليومي</h3>
       <div class="grid2">
-        <div class="field"><label>ميعاد بداية الشغل (لو تقرير الصبح اتبعت بعده بيظهر لك تنبيه)</label><input class="input ltr" id="wStart" type="time" value="${esc(st.workStart)}"></div>
+        <div class="field"><label>آخر ميعاد لتقرير الصبح (لو اتبعت بعده يتحسب متأخر)</label><input class="input ltr" id="wStart" type="time" value="${esc(st.morningDeadline)}"></div>
         <div class="field"><label>أيام الإجازة الأسبوعية</label><div class="chips" id="wkChips">${["الأحد", "الاتنين", "التلات", "الأربع", "الخميس", "الجمعة", "السبت"].map((d, i) => `<button type="button" class="chip ${st.weekend.includes(i) ? "on" : ""}" data-wd="${i}">${d}</button>`).join("")}</div></div>
       </div>
     </div>
@@ -1198,7 +1199,7 @@ function pageSettings(v) {
         projects: arr("#lP"), areas: arr("#lA"), sources: arr("#lS"), lossReasons: arr("#lL"),
         kpiTargets: (readBase(), Object.fromEntries(KPI_DEFS.map((k) => [k.key, { ...base[k.key] }]))),
         kpiCustom: (readCust(), cust.filter((c) => c.label)),
-        workStart: $("#wStart").value || "10:00", weekend: [...wk],
+        morningDeadline: $("#wStart").value || "11:00", weekend: [...wk],
         updatedAt: serverTimestamp(),
       }, { merge: true });
       toast("اتحفظت الإعدادات ✓");
@@ -1318,7 +1319,7 @@ function dayScore(r, date) {
   const parts = [[e.followupsDone, m?.followups], [e.overdueDone, m?.overdue], [e.visitsDone, m?.visits]].filter(([, of]) => +of > 0);
   let s = parts.length ? Math.round((parts.reduce((a, [d, of]) => a + Math.min(1, (+d || 0) / +of), 0) / parts.length) * 100) : 100;
   if (!m) s = Math.min(s, 60);
-  const t = tsDate(m?.at); if (t && (localDay(t) !== date || hhmm(t) > settings().workStart)) s = Math.max(0, s - 10);
+  const t = tsDate(m?.at); if (t && (localDay(t) !== date || hhmm(t) > settings().morningDeadline)) s = Math.max(0, s - 10);
   return { s, st: s >= 80 ? "ok" : s >= 50 ? "half" : "miss" };
 }
 // أول يوم بيتحسب: أول تقرير بعته (عشان الأيام قبل ما يبدأ يستخدم النظام ماتتحسبش عليه)
@@ -1372,7 +1373,7 @@ function pageMyDaily(v) {
   v.innerHTML = `
     <div class="day-head"><div><b>${dayName(d)} ${fmtDate(d)}</b>${off ? ' <span class="badge">إجازة</span>' : ""}</div>${eve ? `<div class="day-score">درجة النهارده ${gradeBadge(sc.s, true)}</div>` : ""}</div>
     <div class="grid-2">
-    <div class="panel ${mor ? "done-card" : ""}"><h3>تقرير الصبح <span class="muted small">(قبل الساعة ${esc(settings().workStart)})</span> ${mor ? `<span class="badge green">اتبعت ${fmtTime(tsDate(mor.at))} • مقفول</span>` : ""}</h3>
+    <div class="panel ${mor ? "done-card" : ""}"><h3>تقرير الصبح <span class="muted small">(قبل الساعة ${esc(settings().morningDeadline)})</span> ${mor ? `<span class="badge green">اتبعت ${fmtTime(tsDate(mor.at))} • مقفول</span>` : ""}</h3>
       ${mor ? `<div class="auto-grid">
           <div><b>${mor.followups}</b><span>متابعات النهارده</span></div>
           <div><b class="${mor.overdue ? "red-t" : ""}">${mor.overdue}</b><span>متأخر</span></div>
@@ -1455,7 +1456,7 @@ function dailyFlags(r, date) {
   const st = settings(); const f = [];
   const m = r?.morning, e = r?.evening;
   if (!m) f.push("مابعتش تقرير الصبح");
-  else { const t = tsDate(m.at); if (t && (localDay(t) !== r.date || hhmm(t) > st.workStart)) f.push(`الصبح متأخر (${fmtTime(t)})`); }
+  else { const t = tsDate(m.at); if (t && (localDay(t) !== r.date || hhmm(t) > st.morningDeadline)) f.push(`الصبح متأخر (${fmtTime(t)})`); }
   if (!e) { if (date !== today() || new Date().getHours() >= 18) f.push("مابعتش تقرير آخر اليوم"); }
   if (m && e) {
     if ((+e.followupsDone || 0) < (+m.followups || 0)) f.push(`متابعات ${e.followupsDone || 0} من ${m.followups}`);
@@ -1511,7 +1512,7 @@ function monthDailySummary(people, month) {
       vis: s("morning", "visits"), visD: s("evening", "visitsDone"), ans: s("evening", "answered"), no: s("evening", "noAnswer"), nw: s("evening", "newNumbers"), sch: s("evening", "scheduled"), ads: s("evening", "ads") };
   });
   return `<div class="panel"><h3>ملخص ${monthLabel(month)}</h3><div class="table-wrap flat"><table class="t">
-    <thead><tr><th>السيلز</th><th>الالتزام</th><th>أيام كاملة</th><th>المتابعات</th><th>المتأخر</th><th>الزيارات</th><th>رد</th><th>مردش</th><th>أرقام جديدة</th><th>إعلانات</th><th>زيارات اتحددت</th></tr></thead>
+    <thead><tr><th>السيلز</th><th>الالتزام</th><th>أيام بعت فيها التقريرين</th><th>المتابعات</th><th>المتأخر</th><th>الزيارات</th><th>رد</th><th>مردش</th><th>أرقام جديدة</th><th>إعلانات</th><th>زيارات اتحددت</th></tr></thead>
     <tbody>${rows.map((r) => `<tr><td>${can("kpi") ? `<a class="plain" href="#statement/${r.u.id}">${esc(r.u.name)}</a>` : esc(r.u.name)}</td><td>${gradeBadge(r.md.avg, true)}</td><td>${r.md.sent}/${r.md.days}</td>
       <td>${r.folD}/${r.fol}</td><td>${r.ovD}/${r.ov}</td><td>${r.visD}/${r.vis}</td><td>${r.ans}</td><td>${r.no}</td><td>${r.nw}</td><td>${r.ads}</td><td>${r.sch}</td></tr>`).join("")}</tbody>
   </table></div></div>`;
@@ -1563,7 +1564,7 @@ function pageStatement(v, uidArg) {
     <div class="panel score-panel"><div class="score-wrap">${ring(score)}
       <div style="flex:1;min-width:200px"><h3 style="margin:0 0 6px">${other ? esc(u.name) : "درجتك"} في ${monthLabel(F.month)} ${gradeBadge(score)}</h3>
         <p class="muted" style="margin:0">${score >= 85 ? "شغل ممتاز، كمّل كده." : score >= 70 ? "كويس، شوية تركيز وتوصل للتارجت." : score >= 50 ? "محتاج تركيز أكتر في المتابعات والتارجت." : "الشهر ده ضعيف، راجع الأيام الحمرا تحت."}</p>
-        <div class="split"><div><b>${k.total ? Math.min(100, k.score) + "%" : "—"}</b><span>التارجت (${k.hits} من ${k.total})</span></div><div><b>${md.avg}%</b><span>الالتزام بالتقرير اليومي</span></div><div><b>${md.sent}/${md.days}</b><span>أيام بعت فيها كامل</span></div></div>
+        <div class="split"><div><b>${k.total ? Math.min(100, k.score) + "%" : "—"}</b><span>التارجت (${k.hits} من ${k.total})</span></div><div><b>${md.avg}%</b><span>الالتزام بالتقرير اليومي</span></div><div><b>${md.sent}/${md.days}</b><span>أيام بعت فيها التقريرين</span></div></div>
       </div></div></div>
     ${metricsStrip({ ...ps, sales: showMoney ? ps.sales : undefined, bonus: showMoney ? k.kpiBonus : 0, own: showMoney }, { month: F.month, sales: other ? uid : "" })}
     <div class="grid-2">

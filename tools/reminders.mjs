@@ -1,6 +1,6 @@
 // بيبعت التنبيهات للموبايلات. بيشتغل من GitHub Actions كل ربع ساعة، مش من الأبلكيشن.
 //  - 10:00 الصبح: للسيلز اللي مابعتش تقرير الصبح + تذكير بالحجوزات اللي ميعاد تعاقدها قرّب
-//  - 10:30: للمديرين: مين مابعتش تقرير الصبح
+//  - 11:05: للمديرين: مين مابعتش تقرير الصبح (آخر ميعاد 11)
 //  - 6:00 بالليل: للسيلز اللي مابعتش تقرير آخر اليوم
 //  - 6:30: للمديرين: مين مابعتش تقرير آخر اليوم
 //  - الخميس 7 بالليل: ملخص الأسبوع للمديرين
@@ -84,8 +84,8 @@ if (workDay && hour >= 10 && hour < 13 && state.morning !== today) {
   await setState({ morning: today });
   console.log("morning done");
 }
-// ---------------- 10:30 للمديرين: مين مابعتش الصبح ----------------
-if (workDay && mins >= 630 && hour < 13 && state.mgrMorning !== today) {
+// ---------------- 11:05 للمديرين: مين مابعتش الصبح ----------------
+if (workDay && mins >= 665 && hour < 13 && state.mgrMorning !== today) {
   for (const m of managers) {
     const miss = reporters.filter((u) => sees(m, u.leaderId || "", u.id) && !dailyToday[u.id]?.morning);
     if (miss.length) await sendTo(m.id, `${miss.length} مابعتوش تقرير الصبح`, names(miss), "#daily", "mgr-morning");
