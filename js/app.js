@@ -149,6 +149,7 @@ const DEFAULT_SETTINGS = {
     contracts: { target: 2, bonusAt: 0, bonus: 0 },
     calls: { target: 2000, bonusAt: 0, bonus: 0 },
     newNumbers: { target: 150, bonusAt: 0, bonus: 0 },
+    bookings: { target: 0, bonusAt: 0, bonus: 0 },
     scheduled: { target: 30, bonusAt: 40, bonus: 0 },
     ads: { target: 200, bonusAt: 400, bonus: 0 },
   },
@@ -473,7 +474,7 @@ function pageHome(v) {
     ${pushCard()}
     <div class="grid-2">
       <div class="panel"><div class="panel-head"><h3>أدائي في ${monthLabel(m)}</h3><button class="btn sm ghost" onclick="location.hash='#account'">التفاصيل</button></div>
-        <div class="score-wrap">${ring(score)}<div>${gradeBadge(score)}<p class="muted small" style="margin:6px 0 0">التارجت ${myK.total ? Math.min(100, myK.score) + "%" : "—"} • الالتزام بالتقرير ${md.avg}%</p></div></div>
+        <div class="score-wrap">${ring(score)}<div>${gradeBadge(score)}<p class="muted small" style="margin:6px 0 0">التارجت ${myK.total ? Math.min(100, myK.score) + "%" : "—"} • المتابعات والمتأخر ${md.avg}%</p></div></div>
         <div style="margin-top:14px">${targetBars(myK)}</div></div>
       <div class="panel"><h3>شغلي الشهر ده</h3>${funnel(s, { month: m })}
         ${seesMoney() || true ? `<p class="muted small" style="margin:10px 0 0">قيمة المبيعات: <b>${money(s.sales)}</b>${myK.kpiBonus ? ` • البونص: <b class="ok-t">${money(myK.kpiBonus)}</b>` : ""}</p>` : ""}</div>
@@ -858,9 +859,9 @@ function pageAdmin(v) {
     </div>
     <div class="panel"><div class="panel-head"><h3>من الزيارة للتعاقد — ${monthLabel(m)}</h3><span class="muted small">دوس على أي رقم يفتحلك العملاء</span></div>${funnel(tot, { month: m })}</div>
     <div class="grid-2">
-      <div class="panel"><div class="panel-head"><h3>ترتيب الفريق</h3><span class="muted small">الدرجة = التارجت + الالتزام بالتقرير اليومي</span></div>
+      <div class="panel"><div class="panel-head"><h3>ترتيب الفريق</h3><span class="muted small">الدرجة = الزيارات والحجوزات والتعاقدات والإعلانات + تخليص المتابعات والمتأخر</span></div>
         <div class="table-wrap flat"><table class="t lb">
-          <thead><tr><th>السيلز</th><th>زيارات</th><th>حجز</th><th>تعاقد</th><th>التارجت</th><th>التقرير</th><th>الدرجة</th></tr></thead>
+          <thead><tr><th>السيلز</th><th>زيارات</th><th>حجز</th><th>تعاقد</th><th>التارجت</th><th>المتابعات</th><th>الدرجة</th></tr></thead>
           <tbody>${rows.map((r, i) => `<tr>
             <td><span class="rank ${i === 0 && r.score ? "r1" : ""}">${i + 1}</span>${can("kpi") ? `<a href="#statement/${r.u.id}" class="plain">${esc(r.u.name)}</a>` : esc(r.u.name)}${r.u.active ? "" : ' <span class="badge red">متوقف</span>'}</td>
             <td class="go" data-go="all" data-month="${m}" data-sales="${r.u.id}">${r.visits}</td>
@@ -1176,7 +1177,7 @@ function pageSettings(v) {
   const base = Object.fromEntries(KPI_DEFS.map((k) => [k.key, { target: +st.kpiTargets[k.key]?.target || 0, bonusAt: +st.kpiTargets[k.key]?.bonusAt || 0, bonus: +st.kpiTargets[k.key]?.bonus || 0, off: !!st.kpiTargets[k.key]?.off }]));
   const readBase = () => KPI_DEFS.forEach((k) => { if (!base[k.key].off && $("#kt_" + k.key)) base[k.key] = { target: n("#kt_" + k.key), bonusAt: n("#ka_" + k.key), bonus: n("#kb_" + k.key), off: false }; });
   const drawBase = () => {
-    $("#baseRows").innerHTML = KPI_DEFS.filter((k) => !base[k.key].off).map((k) => `<tr><td>${k.label}</td><td>${numIn("kt_" + k.key, base[k.key].target, "1")}</td><td>${numIn("ka_" + k.key, base[k.key].bonusAt, "1")}</td><td>${numIn("kb_" + k.key, base[k.key].bonus, "50")}</td><td><button type="button" class="icon-x" data-offk="${k.key}" title="شيل البند" aria-label="شيل ${k.label}">✕</button></td></tr>`).join("");
+    $("#baseRows").innerHTML = KPI_DEFS.filter((k) => !base[k.key].off).map((k) => `<tr><td>${k.label}${k.inScore ? ' <span class="badge wine" title="بيدخل في الدرجة من 100">في التقييم</span>' : ""}</td><td>${numIn("kt_" + k.key, base[k.key].target, "1")}</td><td>${numIn("ka_" + k.key, base[k.key].bonusAt, "1")}</td><td>${numIn("kb_" + k.key, base[k.key].bonus, "50")}</td><td><button type="button" class="icon-x" data-offk="${k.key}" title="شيل البند" aria-label="شيل ${k.label}">✕</button></td></tr>`).join("");
     const off = KPI_DEFS.filter((k) => base[k.key].off);
     $("#offBox").innerHTML = off.length ? `<p class="muted small" style="margin:0 0 6px">بنود متشالة من التارجت والبونص (مش هتتحسب على حد):</p><div class="chips">${off.map((k) => `<button type="button" class="chip" data-onk="${k.key}">${ICON.plus} رجّع «${k.label}»</button>`).join("")}</div>` : "";
     $("#baseRows").querySelectorAll("[data-offk]").forEach((b) => b.onclick = () => { const k = KPI_DEFS.find((x) => x.key === b.dataset.offk); if (!confirm(`تشيل «${k.label}» من التارجت والبونص؟\nمش هيتحسب في درجة حد لحد ما ترجّعه. (اضغط «حفظ الإعدادات» بعدها)`)) return; readBase(); base[k.key].off = true; drawBase(); });
@@ -1231,12 +1232,14 @@ function workingDays(month) {
 // ============================ التارجت ============================
 // كل بند ليه: المطلوب في الشهر، ولو وصل لرقم معين ياخد بونص
 const KPI_DEFS = [
-  { key: "visits", label: "الزيارات", target: "targetVisits" },
-  { key: "contracts", label: "التعاقدات", target: "targetContracts" },
+  // inScore: البنود اللي بتدخل في الدرجة من 100. الباقي تارجت وبونص بس
+  { key: "visits", label: "الزيارات", target: "targetVisits", inScore: true },
+  { key: "bookings", label: "الحجوزات", target: "targetBookings", inScore: true },
+  { key: "contracts", label: "التعاقدات", target: "targetContracts", inScore: true },
+  { key: "ads", label: "الإعلانات", target: "targetAds", inScore: true },
   { key: "calls", label: "المكالمات", target: "targetCalls" },
   { key: "newNumbers", label: "أرقام جديدة", target: "targetNewNumbers" },
   { key: "scheduled", label: "زيارات اتحددت", target: "targetScheduled" },
-  { key: "ads", label: "الإعلانات", target: "targetAds" },
 ];
 
 // البنود اللي المدير ماشالهاش من التارجت
@@ -1248,7 +1251,7 @@ function kpiFor(u, month) {
   const ps = periodStats(S.visits, month, (x) => (x.originalSalesId || x.salesId) === u.id);
   const reps = S.daily.filter((r) => r.salesId === u.id && r.date.startsWith(month));
   const sum = (f) => reps.reduce((a, r) => a + (+r.evening?.[f] || 0), 0);
-  const got = { visits: ps.visits, contracts: ps.contracted, calls: sum("calls"), newNumbers: sum("newNumbers"), scheduled: sum("scheduled"), ads: sum("ads") };
+  const got = { visits: ps.visits, bookings: ps.booked, contracts: ps.contracted, calls: sum("calls"), newNumbers: sum("newNumbers"), scheduled: sum("scheduled"), ads: sum("ads") };
   const items = activeKpis().map((k) => {
     const cfg = st.kpiTargets[k.key] || {};
     const tgt = targetOf(u, k), at = +cfg.bonusAt || 0, bonus = +cfg.bonus || 0;
@@ -1265,9 +1268,11 @@ function kpiFor(u, month) {
       bonusAt: at, bonus, earned: rated && bonus > 0 && at > 0 && +val >= at ? bonus : 0 });
   });
   const act = items.filter((i) => i.active);
-  const score = act.length ? Math.round(act.reduce((a, i) => a + Math.min(100, i.p), 0) / act.length) : 0;
+  // الدرجة من البنود اللي في التقييم بس (الزيارات والحجوزات والتعاقدات والإعلانات)
+  const sc = act.filter((i) => i.inScore);
+  const score = sc.length ? Math.round(sc.reduce((a, i) => a + Math.min(100, i.p), 0) / sc.length) : 0;
   const bonusLines = items.filter((i) => i.earned).map((i) => ({ label: `${i.label}: وصل ${i.got}${i.custom ? "/100" : ""} (البونص عند ${i.bonusAt})`, amount: i.earned }));
-  return { items, score, hits: act.filter((i) => i.hit).length, total: act.length, ps, bonusLines, kpiBonus: bonusLines.reduce((a, b) => a + b.amount, 0),
+  return { items, score, scoreItems: sc.length, hits: act.filter((i) => i.hit).length, total: act.length, ps, bonusLines, kpiBonus: bonusLines.reduce((a, b) => a + b.amount, 0),
     reportDays: reps.filter((r) => r.morning && r.evening).length, days: workingDays(month).length };
 }
 const scoreClass = (s) => (s >= 100 ? "green" : s >= 70 ? "amber" : "red");
@@ -1315,11 +1320,11 @@ function pageKpi(v) {
 function dayScore(r, date) {
   const m = r?.morning, e = r?.evening;
   if (!m && !e) return { s: 0, st: "miss" };
-  if (!e) return { s: 30, st: "half" };
-  const parts = [[e.followupsDone, m?.followups], [e.overdueDone, m?.overdue], [e.visitsDone, m?.visits]].filter(([, of]) => +of > 0);
+  if (!e) return { s: 0, st: "half" };
+  // درجة اليوم = تخليص المتابعات والمتأخر بس
+  const parts = [[e.followupsDone, m?.followups], [e.overdueDone, m?.overdue]].filter(([, of]) => +of > 0);
   let s = parts.length ? Math.round((parts.reduce((a, [d, of]) => a + Math.min(1, (+d || 0) / +of), 0) / parts.length) * 100) : 100;
   if (!m) s = Math.min(s, 60);
-  const t = tsDate(m?.at); if (t && (localDay(t) !== date || hhmm(t) > settings().morningDeadline)) s = Math.max(0, s - 10);
   return { s, st: s >= 80 ? "ok" : s >= 50 ? "half" : "miss" };
 }
 // أول يوم بيتحسب: أول تقرير بعته (عشان الأيام قبل ما يبدأ يستخدم النظام ماتتحسبش عليه)
@@ -1517,7 +1522,7 @@ function monthDailySummary(people, month) {
       vis: s("morning", "visits"), visD: s("evening", "visitsDone"), ans: s("evening", "answered"), no: s("evening", "noAnswer"), nw: s("evening", "newNumbers"), nwA: s("evening", "newAnswered"), nwN: s("evening", "newNoAnswer"), sch: s("evening", "scheduled"), ads: s("evening", "ads") };
   });
   return `<div class="panel"><h3>ملخص ${monthLabel(month)}</h3><div class="table-wrap flat"><table class="t">
-    <thead><tr><th>السيلز</th><th>الالتزام</th><th>أيام بعت فيها التقريرين</th><th>المتابعات</th><th>المتأخر</th><th>الزيارات</th><th>رد</th><th>مردش</th><th>أرقام جديدة (رد/مردش)</th><th>إعلانات</th><th>زيارات اتحددت</th></tr></thead>
+    <thead><tr><th>السيلز</th><th>المتابعات والمتأخر</th><th>أيام بعت فيها التقريرين</th><th>المتابعات</th><th>المتأخر</th><th>الزيارات</th><th>رد</th><th>مردش</th><th>أرقام جديدة (رد/مردش)</th><th>إعلانات</th><th>زيارات اتحددت</th></tr></thead>
     <tbody>${rows.map((r) => `<tr><td>${can("kpi") ? `<a class="plain" href="#statement/${r.u.id}">${esc(r.u.name)}</a>` : esc(r.u.name)}</td><td>${gradeBadge(r.md.avg, true)}</td><td>${r.md.sent}/${r.md.days}</td>
       <td>${r.folD}/${r.fol}</td><td>${r.ovD}/${r.ov}</td><td>${r.visD}/${r.vis}</td><td>${r.ans}</td><td>${r.no}</td><td>${r.nw}${r.nwA || r.nwN ? ` <span class="muted small">(${r.nwA}/${r.nwN})</span>` : ""}</td><td>${r.ads}</td><td>${r.sch}</td></tr>`).join("")}</tbody>
   </table></div></div>`;
@@ -1569,12 +1574,12 @@ function pageStatement(v, uidArg) {
     <div class="panel score-panel"><div class="score-wrap">${ring(score)}
       <div style="flex:1;min-width:200px"><h3 style="margin:0 0 6px">${other ? esc(u.name) : "درجتك"} في ${monthLabel(F.month)} ${gradeBadge(score)}</h3>
         <p class="muted" style="margin:0">${score >= 85 ? "شغل ممتاز، كمّل كده." : score >= 70 ? "كويس، شوية تركيز وتوصل للتارجت." : score >= 50 ? "محتاج تركيز أكتر في المتابعات والتارجت." : "الشهر ده ضعيف، راجع الأيام الحمرا تحت."}</p>
-        <div class="split"><div><b>${k.total ? Math.min(100, k.score) + "%" : "—"}</b><span>التارجت (${k.hits} من ${k.total})</span></div><div><b>${md.avg}%</b><span>الالتزام بالتقرير اليومي</span></div><div><b>${md.sent}/${md.days}</b><span>أيام بعت فيها التقريرين</span></div></div>
+        <div class="split"><div><b>${k.total ? Math.min(100, k.score) + "%" : "—"}</b><span>التارجت: ${k.items.filter((i) => i.inScore && i.active).map((i) => i.label).join(" و") || "مفيش تارجت"}</span></div><div><b>${md.avg}%</b><span>تخليص المتابعات والمتأخر</span></div><div><b>${md.sent}/${md.days}</b><span>أيام بعت فيها التقريرين</span></div></div>
       </div></div></div>
     ${metricsStrip({ ...ps, sales: showMoney ? ps.sales : undefined, bonus: showMoney ? k.kpiBonus : 0, own: showMoney }, { month: F.month, sales: other ? uid : "" })}
     <div class="grid-2">
       <div class="panel"><h3>التارجت</h3>${kpiBlock(k, own)}</div>
-      <div class="panel"><h3>الالتزام اليومي</h3>${calendar(md, F.month)}</div>
+      <div class="panel"><h3>تخليص المتابعات والمتأخر يوم بيوم</h3>${calendar(md, F.month)}</div>
     </div>
     <div class="panel"><h3>يوم بيوم</h3>${dailyHistory(uid, F.month)}</div>
     <div class="grid-2">
