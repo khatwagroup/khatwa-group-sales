@@ -8,7 +8,7 @@ import {
   createUserWithEmailAndPassword, sendPasswordResetEmail,
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import {
-  getFirestore, collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
+  getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   query, where, onSnapshot, serverTimestamp, writeBatch, deleteField,
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 import { firebaseConfig, OWNER_EMAILS, COMPANY, VAPID_KEY } from "./config.js";
@@ -1127,10 +1127,12 @@ function moveModal(fromId) {
 // ============================ الإعدادات ============================
 function pageSettings(v) {
   if (!isAdmin()) { location.hash = "#home"; return; }
+  setTimeout(loadPushStatus, 0);
   const st = settings();
   const lines = (a) => esc((a || []).join("\n"));
   v.innerHTML = `
     <div class="page-title"><h2>الإعدادات</h2><button class="btn sm ghost" onclick="history.back()">رجوع</button></div>
+    <div class="card" id="pushStatus"><h3>${ICON.bell} حالة التنبيهات</h3><p class="muted" style="margin:0">بيحمّل...</p></div>
     <div class="card"><h3>رسايل العملاء الجاهزة</h3>
       <p class="muted small" style="margin-top:0">استخدم {العميل} و {المشروع} و {السيلز} و {المنطقة} والأبلكيشن هيحط مكانهم البيانات لوحده.</p>
       <div class="field"><label>للي نزلوا زيارة</label><textarea class="input" id="tV" rows="5">${esc(st.templates.visited)}</textarea></div>
@@ -1747,6 +1749,28 @@ async function enablePush(ask) {
     if (ask) { toast("التنبيهات اشتغلت"); render(); }
     if (old && old !== token) deleteDoc(doc(db, "pushTokens", old.slice(-60).replace(/[^\w-]/g, "_"))).catch(() => {});
   } catch (e) { console.error(e); if (ask) toast("ماقدرتش أشغّل التنبيهات، جرب تاني", true); }
+}
+// حالة التنبيهات للمدير: آخر مرة اتشغلت، وكام جهاز مسجّل، ومين شغّل التنبيهات
+async function loadPushStatus() {
+  const box = document.getElementById("pushStatus"); if (!box) return;
+  try {
+    const [st, toks] = await Promise.all([getDoc(doc(db, "settings", "push")), getDocs(collection(db, "pushTokens"))]);
+    const p = st.exists() ? st.data() : {};
+    const by = {}; toks.docs.forEach((d) => { const u = d.data().uid; by[u] = (by[u] || 0) + 1; });
+    const active = S.users.filter((u) => u.active);
+    const on = active.filter((u) => by[u.id]), off = active.filter((u) => !by[u.id]);
+    const last = p.lastRun ? new Date(p.lastRun) : null;
+    const ago = last ? Math.round((Date.now() - last) / 60000) : null;
+    const ok = ago !== null && ago <= 40;
+    if (!document.getElementById("pushStatus")) return;
+    document.getElementById("pushStatus").innerHTML = `<h3>${ICON.bell} حالة التنبيهات</h3>
+      <div class="kv"><span>آخر مرة السيستم راجع وبعت</span><b class="${ok ? "ok-t" : "red-t"}">${last ? `${fmtDate(localDay(last))} ${fmtTime(last)} (من ${ago < 60 ? ago + " دقيقة" : Math.round(ago / 60) + " ساعة"})` : "لسه مااشتغلش"}</b></div>
+      <div class="kv"><span>آخر تنبيهات اتبعتت</span><b>${p.lastSentAt ? `${p.lastSent} تنبيه — ${fmtDate(localDay(new Date(p.lastSentAt)))} ${fmtTime(new Date(p.lastSentAt))}` : "لسه مفيش"}</b></div>
+      <div class="kv"><span>شغّلوا التنبيهات على موبايلهم</span><b>${on.length} من ${active.length}</b></div>
+      ${on.length ? `<p class="small" style="margin:8px 0 0">✓ ${on.map((u) => esc(u.name)).join("، ")}</p>` : ""}
+      ${off.length ? `<p class="small red-t" style="margin:4px 0 0;font-weight:400">لسه ماشغلوهاش: ${off.map((u) => esc(u.name)).join("، ")}</p>` : ""}
+      ${!ok ? '<p class="muted small" style="margin:8px 0 0">السيستم المفروض يراجع كل ربع ساعة. لو آخر مرة من أكتر من 40 دقيقة، التشغيل التلقائي واقف.</p>' : ""}`;
+  } catch (e) { console.error(e); box.innerHTML = `<h3>${ICON.bell} حالة التنبيهات</h3><p class="muted" style="margin:0">مش قادر أجيب الحالة دلوقتي.</p>`; }
 }
 // كل ما يفتح الأبلكيشن نجدّد التسجيل لو كان موافق قبل كده
 function pushAutoRefresh() { try { if (pushSupported() && Notification.permission === "granted") enablePush(false); } catch {} }

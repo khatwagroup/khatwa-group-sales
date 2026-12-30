@@ -161,5 +161,6 @@ for (const d of newTasks.docs) {
   await sendTo(t.salesId, `تاسك جديد من ${t.createdByName || "المدير"}`, t.title + (t.due ? ` (لحد ${fmt(t.due)})` : ""), "#tasks", "task-" + d.id);
   await d.ref.update({ notified: true });
 }
-console.log("tasks", newTasks.size, "• sent", sent);
+console.log("tasks", newTasks.size, "• devices", Object.values(tokensBy).flat().length, "• sent", sent);
+await setState({ lastRun: new Date().toISOString(), devices: Object.values(tokensBy).flat().length, ...(sent ? { lastSent: sent, lastSentAt: new Date().toISOString() } : {}) });
 process.exit(0);
