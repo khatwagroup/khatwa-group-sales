@@ -1468,7 +1468,6 @@ function dailyFlags(r, date) {
     if ((+e.followupsDone || 0) < (+m.followups || 0)) f.push(`متابعات ${e.followupsDone || 0} من ${m.followups}`);
     if ((+e.overdueDone || 0) < (+m.overdue || 0)) f.push(`متأخر ${e.overdueDone || 0} من ${m.overdue}`);
     if ((+e.visitsDone || 0) < (+m.visits || 0)) f.push(`زيارات ${e.visitsDone || 0} من ${m.visits}`);
-    if ((+e.visitsDone || 0) > (+e.visitsRegistered || 0)) f.push(`قال ${e.visitsDone} زيارة والمتسجل ${e.visitsRegistered || 0}`);
   }
   return f;
 }
@@ -1494,7 +1493,7 @@ function pageDailyAdmin(v) {
       <div class="metric"><div class="n">${sum("evening", "scheduled")}</div><div class="l">زيارات لبكرة</div></div>
     </div>
     <div class="panel"><h3>الفريق — ${fmtDate(F.day)}</h3><div class="table-wrap flat"><table class="t">
-      <thead><tr><th>السيلز</th><th>الدرجة</th><th>الصبح</th><th>متابعات</th><th>متأخر</th><th>زيارات</th><th title="الزيارات اللي اتسجلت في السيستم بتاريخ اليوم ده">زيارات اتسجلت</th><th>رد</th><th>مردش</th><th>أرقام جديدة (رد/مردش)</th><th>إعلانات</th><th>لبكرة</th><th>آخر اليوم</th></tr></thead>
+      <thead><tr><th>السيلز</th><th>الدرجة</th><th>الصبح</th><th>متابعات</th><th>متأخر</th><th>زيارات</th><th title="الزيارات اللي اتسجلت في السيستم بتاريخ اليوم ده">زيارات تمت</th><th>رد</th><th>مردش</th><th>أرقام جديدة (رد/مردش)</th><th>إعلانات</th><th>لبكرة</th><th>آخر اليوم</th></tr></thead>
       <tbody>${rows.map(({ u, r, reg }) => { const m = r?.morning, e = r?.evening; const sc = dayScore(r, F.day); return `<tr>
         <td>${esc(u.name)}</td><td>${e ? gradeBadge(sc.s, true) : "—"}</td><td>${m ? fmtTime(tsDate(m.at)) : '<span class="badge red">مابعتش</span>'}</td>
         <td>${prog(e?.followupsDone, m?.followups)}</td><td>${prog(e?.overdueDone, m?.overdue)}</td><td>${prog(e?.visitsDone, m?.visits)}</td><td>${reg}</td>
